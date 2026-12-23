@@ -4,15 +4,3472 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Meridian Spatial Museum</title>
-    <meta name="description" content="A spatial WebXR museum gallery for inspecting scale-accurate 3D architectural landmarks and planetary models side by side." />
+    <meta
+      name="description"
+      content="A standalone 3D museum gallery for inspecting scale-accurate architectural landmarks and planetary models side by side."
+    />
     <meta property="og:title" content="Meridian Spatial Museum" />
-    <meta property="og:description" content="A spatial WebXR museum gallery for inspecting scale-accurate 3D architectural landmarks and planetary models side by side." />
+    <meta
+      property="og:description"
+      content="A standalone 3D museum gallery for inspecting scale-accurate architectural landmarks and planetary models side by side."
+    />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="stylesheet" href="/src/index.css" />
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+        }
+      }
+    </script>
+
+    <style>
+      :root {
+        --bg-gallery: #101319;
+        --bg-surface: rgba(16, 19, 26, 0.9);
+        --bg-panel: rgba(26, 31, 41, 0.92);
+        --bg-control: rgba(38, 44, 57, 0.92);
+        --bg-control-hover: rgba(54, 62, 78, 0.96);
+        --brass: #d8b46a;
+        --brass-bright: #ebd092;
+        --brass-soft: rgba(216, 180, 106, 0.16);
+        --brass-border: rgba(216, 180, 106, 0.38);
+        --text-main: #f4efe6;
+        --text-muted: #b4ada0;
+        --line-soft: rgba(255, 255, 255, 0.09);
+        --shadow-ui: 0 12px 36px rgba(0, 0, 0, 0.45);
+        --radius-lg: 16px;
+        --radius-md: 11px;
+        --radius-sm: 8px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background: var(--bg-gallery);
+        color: var(--text-main);
+        font-family:
+          'Inter',
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Roboto,
+          Helvetica,
+          Arial,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        overscroll-behavior: none;
+        user-select: none;
+      }
+
+      #viewport {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+      }
+
+      #viewport canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+        cursor: grab;
+      }
+
+      #viewport canvas:active {
+        cursor: grabbing;
+      }
+
+      /* Top minimal museum badge */
+      .top-bar {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        right: 16px;
+        z-index: 10;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        pointer-events: none;
+      }
+
+      .brand-card {
+        pointer-events: auto;
+        background: var(--bg-surface);
+        border: 1px solid var(--brass-border);
+        border-radius: var(--radius-lg);
+        padding: 12px 16px;
+        box-shadow: var(--shadow-ui);
+        max-width: min(360px, calc(100vw - 140px));
+      }
+
+      .brand-eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--brass);
+        margin-bottom: 4px;
+      }
+
+      .brand-eyebrow-rule {
+        display: inline-block;
+        width: 16px;
+        height: 1px;
+        background: var(--brass);
+        opacity: 0.7;
+      }
+
+      .exhibit-heading {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        color: var(--text-main);
+        line-height: 1.2;
+      }
+
+      .exhibit-meta {
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--text-muted);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+
+      .exhibit-meta strong {
+        color: var(--brass-bright);
+        font-weight: 600;
+      }
+
+      .meta-sep {
+        opacity: 0.45;
+      }
+
+      .top-actions {
+        pointer-events: auto;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .action-btn {
+        appearance: none;
+        border: 1px solid var(--line-soft);
+        background: var(--bg-surface);
+        color: var(--text-main);
+        border-radius: var(--radius-md);
+        padding: 9px 13px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        cursor: pointer;
+        box-shadow: var(--shadow-ui);
+        transition:
+          background-color 0.15s ease,
+          border-color 0.15s ease,
+          color 0.15s ease;
+      }
+
+      .action-btn:hover {
+        background: var(--bg-control-hover);
+        border-color: var(--brass-border);
+      }
+
+      .action-btn.active {
+        background: var(--brass);
+        color: #15171d;
+        border-color: var(--brass);
+      }
+
+      .action-btn.xr-btn {
+        border-color: var(--brass);
+        color: var(--brass-bright);
+      }
+
+      .action-btn.xr-btn:hover {
+        background: var(--brass);
+        color: #15171d;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      /* Expandable curator info drawer anchored under top-left badge */
+      .info-drawer {
+        position: fixed;
+        top: 102px;
+        left: 16px;
+        z-index: 12;
+        width: min(350px, calc(100vw - 32px));
+        background: var(--bg-surface);
+        border: 1px solid var(--brass-border);
+        border-radius: var(--radius-lg);
+        padding: 16px;
+        box-shadow: var(--shadow-ui);
+      }
+
+      .info-drawer.hidden {
+        display: none;
+      }
+
+      .info-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .stat-cell {
+        background: var(--bg-panel);
+        border: 1px solid var(--line-soft);
+        border-radius: var(--radius-sm);
+        padding: 8px 10px;
+      }
+
+      .stat-label {
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--brass);
+        margin-bottom: 2px;
+      }
+
+      .stat-value {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--text-main);
+        line-height: 1.25;
+      }
+
+      .info-desc {
+        margin: 0;
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: var(--text-muted);
+      }
+
+      .info-shortcuts {
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line-soft);
+        font-size: 11px;
+        color: var(--text-muted);
+        line-height: 1.45;
+      }
+
+      .info-shortcuts kbd {
+        display: inline-block;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--bg-control);
+        border: 1px solid var(--line-soft);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 10px;
+      }
+
+      /* Bottom collapsible museum control dock */
+      .dock-wrap {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 10;
+        width: min(960px, calc(100vw - 24px));
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        pointer-events: none;
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .dock-wrap.collapsed {
+        transform: translate(-50%, calc(100% - 34px));
+      }
+
+      .compare-banner {
+        pointer-events: auto;
+        background: rgba(24, 21, 16, 0.94);
+        border: 1px solid var(--brass-border);
+        color: var(--brass-bright);
+        border-radius: var(--radius-md);
+        padding: 6px 14px;
+        font-size: 12px;
+        font-weight: 500;
+        box-shadow: var(--shadow-ui);
+        text-align: center;
+      }
+
+      .dock-toggle {
+        pointer-events: auto;
+        appearance: none;
+        border: 1px solid var(--brass-border);
+        background: var(--bg-surface);
+        color: var(--brass-bright);
+        border-radius: 999px;
+        padding: 5px 14px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      }
+
+      .dock-toggle:hover {
+        background: var(--bg-control-hover);
+      }
+
+      .dock {
+        pointer-events: auto;
+        width: 100%;
+        background: var(--bg-surface);
+        border: 1px solid var(--brass-border);
+        border-radius: var(--radius-lg);
+        padding: 12px 14px;
+        box-shadow: var(--shadow-ui);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .dock-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .dock-row-between {
+        justify-content: space-between;
+      }
+
+      .seg-group {
+        display: inline-flex;
+        background: var(--bg-panel);
+        border: 1px solid var(--line-soft);
+        border-radius: var(--radius-md);
+        padding: 3px;
+        gap: 3px;
+      }
+
+      .seg-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        border-radius: var(--radius-sm);
+        padding: 6px 11px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background-color 0.14s ease,
+          color 0.14s ease;
+        white-space: nowrap;
+      }
+
+      .seg-btn:hover {
+        color: var(--text-main);
+        background: rgba(255, 255, 255, 0.06);
+      }
+
+      .seg-btn.active {
+        background: var(--brass);
+        color: #15171d;
+      }
+
+      .exhibit-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        flex: 1;
+        min-width: 240px;
+      }
+
+      .chip-btn {
+        appearance: none;
+        border: 1px solid var(--line-soft);
+        background: var(--bg-control);
+        color: var(--text-main);
+        border-radius: var(--radius-sm);
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition:
+          background-color 0.14s ease,
+          border-color 0.14s ease,
+          color 0.14s ease;
+        white-space: nowrap;
+      }
+
+      .chip-btn:hover {
+        background: var(--bg-control-hover);
+        border-color: var(--brass-border);
+      }
+
+      .chip-btn.active {
+        background: var(--brass);
+        border-color: var(--brass);
+        color: #15171d;
+        font-weight: 600;
+      }
+
+      .divider-v {
+        width: 1px;
+        height: 22px;
+        background: var(--line-soft);
+      }
+
+      .slider-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 185px;
+        flex: 1;
+        max-width: 260px;
+      }
+
+      .slider-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      .slider-val {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--brass-bright);
+        min-width: 38px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+
+      input[type='range'] {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.18);
+        outline: none;
+        cursor: pointer;
+      }
+
+      input[type='range']::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--brass);
+        border: 2px solid #15171d;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+        cursor: pointer;
+      }
+
+      input[type='range']::-moz-range-thumb {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--brass);
+        border: 2px solid #15171d;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+        cursor: pointer;
+      }
+
+      select.compare-select {
+        appearance: none;
+        background: var(--bg-panel);
+        color: var(--text-main);
+        border: 1px solid var(--brass-border);
+        border-radius: var(--radius-sm);
+        padding: 6px 26px 6px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        outline: none;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23d8b46a' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+      }
+
+      .hint-inline {
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      @media (max-width: 720px) {
+        .top-bar {
+          top: 10px;
+          left: 10px;
+          right: 10px;
+        }
+        .brand-card {
+          padding: 9px 12px;
+          max-width: calc(100vw - 122px);
+        }
+        .exhibit-heading {
+          font-size: 15px;
+        }
+        .exhibit-meta {
+          font-size: 11px;
+        }
+        .action-btn {
+          padding: 8px 10px;
+          font-size: 11px;
+        }
+        .info-drawer {
+          top: 86px;
+          left: 10px;
+          width: calc(100vw - 20px);
+        }
+        .dock-wrap {
+          bottom: 10px;
+          width: calc(100vw - 16px);
+        }
+        .dock {
+          padding: 10px;
+          gap: 8px;
+        }
+        .divider-v {
+          display: none;
+        }
+        .hint-inline {
+          display: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/index.ts"></script>
+    <div id="viewport" aria-label="Meridian Spatial Museum 3D Viewport"></div>
+
+    <!-- Minimal top badge + actions -->
+    <header class="top-bar">
+      <div class="brand-card">
+        <div class="brand-eyebrow">
+          <span class="brand-eyebrow-rule"></span>
+          Meridian Spatial Museum
+        </div>
+        <h1 class="exhibit-heading" id="exhibitTitle">Eiffel Tower</h1>
+        <div class="exhibit-meta">
+          <span id="exhibitSubtitle">Paris, France</span>
+          <span class="meta-sep">·</span>
+          <span id="exhibitRealSize">330 m tall</span>
+          <span class="meta-sep">·</span>
+          <strong id="exhibitScaleBadge">1 : 532</strong>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="xrBtn" class="action-btn xr-btn hidden" type="button">
+          Enter XR
+        </button>
+        <button id="infoBtn" class="action-btn" type="button" aria-expanded="false">
+          Curator Notes
+        </button>
+        <button id="soundBtn" class="action-btn" type="button" aria-pressed="true" title="Toggle subtle chime audio">
+          Audio On
+        </button>
+        <button id="resetBtn" class="action-btn" type="button" title="Reset camera and pose (R)">
+          Reset
+        </button>
+      </div>
+    </header>
+
+    <!-- Collapsible Curator Details Card -->
+    <aside id="infoDrawer" class="info-drawer hidden" aria-label="Exhibit Specifications">
+      <div class="info-grid">
+        <div class="stat-cell">
+          <div class="stat-label">Real Size</div>
+          <div class="stat-value" id="statDim">—</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Display Scale</div>
+          <div class="stat-value" id="statRatio">—</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Footprint / Tilt</div>
+          <div class="stat-value" id="statSecondary">—</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Era / Age</div>
+          <div class="stat-value" id="statEra">—</div>
+        </div>
+      </div>
+      <div class="stat-cell" style="margin-bottom: 10px">
+        <div class="stat-label">Primary Material / Composition</div>
+        <div class="stat-value" id="statMaterial">—</div>
+      </div>
+      <p class="info-desc" id="statDesc">—</p>
+      <div class="info-shortcuts">
+        <kbd>1–5</kbd> switch exhibit · <kbd>C</kbd> compare · <kbd>B</kbd> blueprint ·
+        <kbd>Space</kbd> spin · <kbd>R</kbd> reset · <kbd>H</kbd> hide controls
+      </div>
+    </aside>
+
+    <!-- Unified Collapsible Bottom Control Dock -->
+    <section id="dockWrap" class="dock-wrap" aria-label="Museum Controls">
+      <div id="compareBanner" class="compare-banner hidden"></div>
+      <button id="dockToggle" class="dock-toggle" type="button">
+        ▾ Hide Controls
+      </button>
+
+      <div class="dock">
+        <!-- Row 1: Wing switcher + Exhibit selectors -->
+        <div class="dock-row">
+          <div class="seg-group" role="tablist" aria-label="Museum wing">
+            <button id="wingLandmarks" class="seg-btn active" type="button" role="tab">
+              Landmarks
+            </button>
+            <button id="wingPlanets" class="seg-btn" type="button" role="tab">
+              Planets
+            </button>
+          </div>
+          <div class="exhibit-list" id="exhibitButtons"></div>
+        </div>
+
+        <!-- Row 2: Scale slider + toggles + Compare + Lighting -->
+        <div class="dock-row dock-row-between">
+          <div class="slider-group">
+            <span class="slider-label">Scale</span>
+            <input
+              id="scaleSlider"
+              type="range"
+              min="0.45"
+              max="2.0"
+              step="0.05"
+              value="1.0"
+              aria-label="Exhibit display scale"
+            />
+            <span id="scaleValue" class="slider-val">1.00×</span>
+          </div>
+
+          <div class="divider-v"></div>
+
+          <div class="dock-row" style="gap: 5px">
+            <button id="compareBtn" class="chip-btn" type="button">Compare</button>
+            <select id="compareSelect" class="compare-select hidden" aria-label="Compare with exhibit"></select>
+            <button id="trueScaleBtn" class="chip-btn active hidden" type="button">
+              True Scale
+            </button>
+            <button id="spinBtn" class="chip-btn active" type="button">Spin</button>
+            <button id="blueprintBtn" class="chip-btn" type="button">Blueprint</button>
+            <button id="detailsBtn" class="chip-btn active" type="button">
+              1.75m Figure
+            </button>
+          </div>
+
+          <div class="divider-v"></div>
+
+          <div class="seg-group" role="group" aria-label="Gallery lighting">
+            <button id="lightGallery" class="seg-btn active" type="button">Gallery</button>
+            <button id="lightDramatic" class="seg-btn" type="button">Spot</button>
+            <button id="lightOrbit" class="seg-btn" type="button">Orbit</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+      // ============================================================
+      // 1. Catalog of Scale-Accurate Exhibits
+      // ============================================================
+      const EXHIBITS = [
+        {
+          id: 'eiffel',
+          wing: 'landmarks',
+          name: 'Eiffel Tower',
+          shortName: 'Eiffel Tower',
+          subtitle: 'Paris, France',
+          realSizeMeters: 330,
+          dimensionLabel: '330 m tall',
+          secondaryDimension: '125 × 125 m base',
+          eraLabel: '1889 CE',
+          materialLabel: 'Wrought puddle iron',
+          baseDisplaySize: 0.62,
+          accentColor: '#d8a66c',
+          description:
+            'Constructed for the 1889 Exposition Universelle, its curved lattice legs funnel wind loads smoothly into four masonry piers.',
+          spinRate: 0.22,
+        },
+        {
+          id: 'pyramid',
+          wing: 'landmarks',
+          name: 'Great Pyramid of Giza',
+          shortName: 'Giza Pyramid',
+          subtitle: 'Giza Plateau, Egypt',
+          realSizeMeters: 138.5,
+          dimensionLabel: '138.5 m tall',
+          secondaryDimension: '230.3 m base width',
+          eraLabel: 'c. 2560 BCE',
+          materialLabel: 'Limestone & granite',
+          baseDisplaySize: 0.44,
+          accentColor: '#e2c287',
+          description:
+            'Originally rising 146.6 m in gleaming Tura casing stones, roughly 2.3 million blocks align within 0.05 degrees of true north.',
+          spinRate: 0.2,
+        },
+        {
+          id: 'parthenon',
+          wing: 'landmarks',
+          name: 'The Parthenon',
+          shortName: 'Parthenon',
+          subtitle: 'Acropolis, Athens',
+          realSizeMeters: 13.7,
+          dimensionLabel: '13.7 m tall',
+          secondaryDimension: '69.5 × 30.9 m plan',
+          eraLabel: '432 BCE',
+          materialLabel: 'Pentelic marble',
+          baseDisplaySize: 0.16,
+          accentColor: '#e5dac3',
+          description:
+            'An optical masterpiece of Doric geometry: subtle curvature across its steps and inward-leaning columns make lines appear perfectly straight.',
+          spinRate: 0.18,
+        },
+        {
+          id: 'taj',
+          wing: 'landmarks',
+          name: 'Taj Mahal',
+          shortName: 'Taj Mahal',
+          subtitle: 'Agra, India',
+          realSizeMeters: 73,
+          dimensionLabel: '73 m tall',
+          secondaryDimension: '57 m marble plinth',
+          eraLabel: '1653 CE',
+          materialLabel: 'Makrana white marble',
+          baseDisplaySize: 0.44,
+          accentColor: '#dfcfb2',
+          description:
+            'Symmetrical Mughal mausoleum crowned by a double onion dome and framed by four minarets angled slightly outward for earthquake safety.',
+          spinRate: 0.2,
+        },
+        {
+          id: 'colosseum',
+          wing: 'landmarks',
+          name: 'Roman Colosseum',
+          shortName: 'Colosseum',
+          subtitle: 'Rome, Italy',
+          realSizeMeters: 48.5,
+          dimensionLabel: '48.5 m tall',
+          secondaryDimension: '189 × 156 m ellipse',
+          eraLabel: '80 CE',
+          materialLabel: 'Travertine & concrete',
+          baseDisplaySize: 0.22,
+          accentColor: '#d9c099',
+          description:
+            'The largest ancient amphitheatre ever built, seating 50,000 spectators around a timber arena above a labyrinthine hypogeum.',
+          spinRate: 0.19,
+        },
+        {
+          id: 'earth',
+          wing: 'planets',
+          name: 'Earth',
+          shortName: 'Earth',
+          subtitle: 'Terrestrial Planet',
+          realSizeMeters: 12_742_000,
+          dimensionLabel: '12,742 km dia.',
+          secondaryDimension: '23.4° axial tilt',
+          eraLabel: '4.54 billion yr',
+          materialLabel: 'Silicate crust & ocean',
+          baseDisplaySize: 0.46,
+          accentColor: '#6cb2eb',
+          description:
+            'Dynamic liquid-water world shielded by a nitrogen-oxygen atmosphere and magnetic field, accompanied by its oversized natural satellite.',
+          spinRate: 0.28,
+        },
+        {
+          id: 'mars',
+          wing: 'planets',
+          name: 'Mars',
+          shortName: 'Mars',
+          subtitle: 'Terrestrial Planet',
+          realSizeMeters: 6_779_000,
+          dimensionLabel: '6,779 km dia.',
+          secondaryDimension: '25.2° axial tilt',
+          eraLabel: '4.60 billion yr',
+          materialLabel: 'Iron-oxide regolith',
+          baseDisplaySize: 0.44,
+          accentColor: '#e08663',
+          description:
+            'Cold desert planet home to Olympus Mons and Valles Marineris, displaying rusty ferric dust plains and seasonal CO₂ polar caps.',
+          spinRate: 0.26,
+        },
+        {
+          id: 'saturn',
+          wing: 'planets',
+          name: 'Saturn',
+          shortName: 'Saturn',
+          subtitle: 'Gas Giant',
+          realSizeMeters: 116_460_000,
+          dimensionLabel: '116,460 km dia.',
+          secondaryDimension: '282,000 km rings',
+          eraLabel: '4.50 billion yr',
+          materialLabel: 'Hydrogen & ice rings',
+          baseDisplaySize: 0.4,
+          accentColor: '#e6c98c',
+          description:
+            'Notably oblate gas giant encircled by dazzling water-ice rings carved into crisp divisions by gravitational resonances from its moons.',
+          spinRate: 0.34,
+        },
+        {
+          id: 'jupiter',
+          wing: 'planets',
+          name: 'Jupiter',
+          shortName: 'Jupiter',
+          subtitle: 'Gas Giant',
+          realSizeMeters: 139_820_000,
+          dimensionLabel: '139,820 km dia.',
+          secondaryDimension: '3.1° axial tilt',
+          eraLabel: '4.60 billion yr',
+          materialLabel: 'Hydrogen & helium',
+          baseDisplaySize: 0.48,
+          accentColor: '#d9a473',
+          description:
+            'The largest planet in our solar system; rapid 9.9-hour rotation shears ammonia clouds into vivid belts and sustains the Great Red Spot.',
+          spinRate: 0.42,
+        },
+        {
+          id: 'moon',
+          wing: 'planets',
+          name: 'The Moon',
+          shortName: 'Moon',
+          subtitle: 'Natural Satellite',
+          realSizeMeters: 3_474_000,
+          dimensionLabel: '3,474 km dia.',
+          secondaryDimension: '384,400 km orbit',
+          eraLabel: '4.51 billion yr',
+          materialLabel: 'Anorthosite & basalt',
+          baseDisplaySize: 0.42,
+          accentColor: '#c5cbd3',
+          description:
+            'Ancient impact-scarred satellite whose dark volcanic maria contrast sharply against bright cratered highlands.',
+          spinRate: 0.16,
+        },
+      ];
+
+      const EXHIBIT_MAP = Object.fromEntries(EXHIBITS.map((e) => [e.id, e]));
+      const getExhibitsByWing = (wing) => EXHIBITS.filter((e) => e.wing === wing);
+
+      function formatScaleRatio(realMeters, displayMeters) {
+        const ratio = realMeters / Math.max(displayMeters, 0.0001);
+        if (ratio >= 1e9) return `1 : ${(ratio / 1e9).toFixed(1)}B`;
+        if (ratio >= 1e6) return `1 : ${(ratio / 1e6).toFixed(1)}M`;
+        if (ratio >= 10_000) return `1 : ${(ratio / 1e3).toFixed(0)}k`;
+        return `1 : ${Math.round(ratio).toLocaleString('en-US')}`;
+      }
+
+      // Subtle procedural museum chime via Web Audio API
+      let audioCtx = null;
+      let audioEnabled = true;
+      function playGalleryChime(freq = 523.25) {
+        if (!audioEnabled) return;
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            audioCtx = new Ctx();
+          }
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.004, now + 0.35);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(0.032, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.44);
+        } catch {
+          // Audio blocked or unavailable
+        }
+      }
+
+      // ============================================================
+      // 2. Software WebGL Guard & Renderer Initialization
+      // ============================================================
+      const isSoftwareGl = (() => {
+        try {
+          const gl = document.createElement('canvas').getContext('webgl2');
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param));
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return false;
+        }
+      })();
+
+      const mountEl = document.getElementById('viewport');
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        alpha: false,
+        powerPreference: 'high-performance',
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.xr.enabled = true;
+      mountEl.appendChild(renderer.domElement);
+
+      const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy() || 1);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x11151d);
+      scene.fog = new THREE.FogExp2(0x11151d, 0.065);
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      const envTarget = pmrem.fromScene(roomEnv, 0.04);
+      scene.environment = envTarget.texture;
+      roomEnv.dispose();
+      pmrem.dispose();
+
+      const camera = new THREE.PerspectiveCamera(
+        42,
+        window.innerWidth / window.innerHeight,
+        0.02,
+        60,
+      );
+      camera.position.set(0.0, 0.56, 1.55);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0.28, 0);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.065;
+      controls.minDistance = 0.35;
+      controls.maxDistance = 4.5;
+      controls.maxPolarAngle = Math.PI * 0.54;
+      controls.minPolarAngle = 0.08;
+      controls.update();
+
+      // ============================================================
+      // 3. Procedural Texture Generators (Zero External Dependencies)
+      // ============================================================
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return () => {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function hash2D(ix, iy, seed) {
+        let h = (ix * 374761393 + iy * 668265263 + seed * 1442695041) | 0;
+        h = (h ^ (h >> 13)) * 1274126177;
+        return ((h ^ (h >> 16)) >>> 0) / 4294967296;
+      }
+
+      function smoothNoise2D(x, y, seed, periodX = 0) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const fx = x - ix;
+        const fy = y - iy;
+        const u = fx * fx * (3 - 2 * fx);
+        const v = fy * fy * (3 - 2 * fy);
+        const wrap = (n) => (periodX > 0 ? ((n % periodX) + periodX) % periodX : n);
+        const a = hash2D(wrap(ix), iy, seed);
+        const b = hash2D(wrap(ix + 1), iy, seed);
+        const c = hash2D(wrap(ix), iy + 1, seed);
+        const d = hash2D(wrap(ix + 1), iy + 1, seed);
+        return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+      }
+
+      function fbm2D(x, y, octaves, seed, periodX = 0) {
+        let sum = 0;
+        let amp = 0.5;
+        let freq = 1;
+        let norm = 0;
+        for (let i = 0; i < octaves; i++) {
+          sum +=
+            amp *
+            smoothNoise2D(
+              x * freq,
+              y * freq,
+              seed + i * 131,
+              periodX > 0 ? Math.max(1, Math.round(periodX * freq)) : 0,
+            );
+          norm += amp;
+          amp *= 0.5;
+          freq *= 2;
+        }
+        return sum / norm;
+      }
+
+      function finalizeTexture(canvas, srgb, repeatX = 1, repeatY = 1) {
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        tex.wrapS = repeatX > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+        tex.wrapT = repeatY > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+        if (repeatX > 1 || repeatY > 1) tex.repeat.set(repeatX, repeatY);
+        tex.anisotropy = maxAnisotropy;
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function createContactShadowTexture() {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.06, size / 2, size / 2, size * 0.5);
+        grad.addColorStop(0, 'rgba(6, 8, 12, 0.62)');
+        grad.addColorStop(0.5, 'rgba(6, 8, 12, 0.30)');
+        grad.addColorStop(0.85, 'rgba(6, 8, 12, 0.07)');
+        grad.addColorStop(1, 'rgba(6, 8, 12, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        return finalizeTexture(canvas, true);
+      }
+
+      function createTravertineTexture() {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const img = ctx.createImageData(size, size);
+        const d = img.data;
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const n1 = fbm2D(x / 96, y / 42, 4, 17, 5);
+            const n2 = fbm2D(x / 24, y / 18, 3, 53, 21);
+            const vein = Math.sin((y / size) * 26 + n1 * 5.2) * 0.5 + 0.5;
+            const tone = 0.8 + n1 * 0.12 + n2 * 0.05 - Math.pow(vein, 7) * 0.08;
+            const idx = (y * size + x) * 4;
+            d[idx] = Math.min(255, Math.round(230 * tone));
+            d[idx + 1] = Math.min(255, Math.round(218 * tone));
+            d[idx + 2] = Math.min(255, Math.round(196 * tone));
+            d[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        const tex = finalizeTexture(canvas, true);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function createCompassDialTexture() {
+        const size = 1024;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const cx = size / 2;
+        const cy = size / 2;
+        ctx.clearRect(0, 0, size, size);
+
+        const ringRadii = [0.95, 0.91, 0.82, 0.62, 0.42, 0.22];
+        ringRadii.forEach((rr, i) => {
+          ctx.beginPath();
+          ctx.arc(cx, cy, cx * rr, 0, Math.PI * 2);
+          ctx.strokeStyle = i <= 1 ? 'rgba(216, 180, 106, 0.72)' : 'rgba(216, 180, 106, 0.28)';
+          ctx.lineWidth = i === 0 ? 4 : i === 1 ? 2 : 1.5;
+          ctx.stroke();
+        });
+
+        for (let deg = 0; deg < 360; deg += 5) {
+          const rad = (deg * Math.PI) / 180;
+          const isMajor = deg % 30 === 0;
+          const isMid = deg % 15 === 0;
+          const inner = cx * (isMajor ? 0.83 : isMid ? 0.86 : 0.885);
+          const outer = cx * 0.91;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(rad) * inner, cy + Math.sin(rad) * inner);
+          ctx.lineTo(cx + Math.cos(rad) * outer, cy + Math.sin(rad) * outer);
+          ctx.strokeStyle = isMajor ? 'rgba(232, 200, 130, 0.88)' : 'rgba(216, 180, 106, 0.45)';
+          ctx.lineWidth = isMajor ? 3 : 1.5;
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = 'rgba(216, 180, 106, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - cx * 0.82);
+        ctx.lineTo(cx, cy + cx * 0.82);
+        ctx.moveTo(cx - cx * 0.82, cy);
+        ctx.lineTo(cx + cx * 0.82, cy);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(232, 200, 130, 0.85)';
+        ctx.font = '500 22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        [
+          ['0°', -Math.PI / 2],
+          ['90°', 0],
+          ['180°', Math.PI / 2],
+          ['270°', Math.PI],
+        ].forEach(([text, ang]) => {
+          ctx.fillText(text, cx + Math.cos(ang) * cx * 0.77, cy + Math.sin(ang) * cx * 0.77);
+        });
+
+        return finalizeTexture(canvas, true);
+      }
+
+      function createLimestoneBlockTextures() {
+        const size = 512;
+        const cCan = document.createElement('canvas');
+        cCan.width = size;
+        cCan.height = size;
+        const cCtx = cCan.getContext('2d');
+        const bCan = document.createElement('canvas');
+        bCan.width = size;
+        bCan.height = size;
+        const bCtx = bCan.getContext('2d');
+
+        cCtx.fillStyle = '#c8aa7c';
+        cCtx.fillRect(0, 0, size, size);
+        bCtx.fillStyle = '#808080';
+        bCtx.fillRect(0, 0, size, size);
+
+        const rand = mulberry32(42);
+        const rows = 28;
+        const rowH = size / rows;
+        for (let r = 0; r < rows; r++) {
+          const y = r * rowH;
+          const cols = 10 + Math.floor(rand() * 4);
+          const offset = (r % 2) * (size / cols / 2);
+          for (let c = -1; c <= cols; c++) {
+            const w = size / cols;
+            const x = c * w + offset;
+            const shade = 0.84 + rand() * 0.24;
+            cCtx.fillStyle = `rgb(${Math.round(212 * shade)},${Math.round(181 * shade)},${Math.round(130 * shade)})`;
+            cCtx.fillRect(x + 1, y + 1, w - 2, rowH - 2);
+            cCtx.fillStyle = 'rgba(72,54,30,0.35)';
+            cCtx.fillRect(x, y, w, 1.5);
+
+            const bv = Math.round(130 + rand() * 90);
+            bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+            bCtx.fillRect(x + 1.5, y + 1.5, w - 3, rowH - 3);
+            bCtx.fillStyle = '#2a2a2a';
+            bCtx.fillRect(x, y, w, 1.5);
+          }
+        }
+        return {
+          map: finalizeTexture(cCan, true),
+          bumpMap: finalizeTexture(bCan, false),
+        };
+      }
+
+      function createMarbleInlayTexture() {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#f2ede3';
+        ctx.fillRect(0, 0, size, size);
+        const rand = mulberry32(99);
+        for (let i = 0; i < 40; i++) {
+          ctx.beginPath();
+          let x = rand() * size;
+          let y = rand() * size;
+          ctx.moveTo(x, y);
+          for (let s = 0; s < 6; s++) {
+            x += (rand() - 0.5) * 90;
+            y += rand() * 40;
+            ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = `rgba(182,174,160,${0.12 + rand() * 0.14})`;
+          ctx.lineWidth = 1 + rand() * 2;
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(130,118,98,0.25)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i <= 4; i++) {
+          const p = (i * size) / 4;
+          ctx.beginPath();
+          ctx.moveTo(p, 0);
+          ctx.lineTo(p, size);
+          ctx.moveTo(0, p);
+          ctx.lineTo(size, p);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(84,72,56,0.42)';
+        ctx.fillRect(0, 18, size, 5);
+        ctx.fillRect(0, size - 23, size, 5);
+        ctx.fillStyle = 'rgba(166,98,72,0.35)';
+        for (let x = 16; x < size; x += 32) {
+          ctx.beginPath();
+          ctx.arc(x, 34, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return finalizeTexture(canvas, true);
+      }
+
+      function createColosseumFacadeTexture() {
+        const w = 1024;
+        const h = 256;
+        const cCan = document.createElement('canvas');
+        cCan.width = w;
+        cCan.height = h;
+        const ctx = cCan.getContext('2d');
+        const bCan = document.createElement('canvas');
+        bCan.width = w;
+        bCan.height = h;
+        const bCtx = bCan.getContext('2d');
+
+        ctx.fillStyle = '#d8c29e';
+        ctx.fillRect(0, 0, w, h);
+        bCtx.fillStyle = '#c8c8c8';
+        bCtx.fillRect(0, 0, w, h);
+
+        const rand = mulberry32(314);
+        for (let y = 0; y < h; y += 6) {
+          const alpha = rand() * 0.08;
+          ctx.fillStyle = rand() > 0.5 ? `rgba(110,85,54,${alpha})` : `rgba(248,236,214,${alpha})`;
+          ctx.fillRect(0, y, w, 5);
+        }
+
+        const arches = 40;
+        const archW = w / arches;
+        const tierBottoms = [h, h * 0.74, h * 0.49, h * 0.25];
+        const tierHeights = [h * 0.26, h * 0.25, h * 0.24, h * 0.25];
+
+        for (let t = 0; t < 3; t++) {
+          const bottomY = tierBottoms[t];
+          const topY = bottomY - tierHeights[t];
+          ctx.fillStyle = '#bba27d';
+          ctx.fillRect(0, topY, w, 6);
+          ctx.fillStyle = '#ede0c8';
+          ctx.fillRect(0, topY + 6, w, 4);
+          bCtx.fillStyle = '#ffffff';
+          bCtx.fillRect(0, topY, w, 9);
+
+          for (let i = 0; i < arches; i++) {
+            const cx = (i + 0.5) * archW;
+            const openW = archW * 0.54;
+            const openH = tierHeights[t] * 0.7;
+            const archBase = bottomY - 4;
+            const springY = archBase - openH + openW * 0.5;
+
+            ctx.fillStyle = '#2d241b';
+            ctx.beginPath();
+            ctx.moveTo(cx - openW / 2, archBase);
+            ctx.lineTo(cx - openW / 2, springY);
+            ctx.arc(cx, springY, openW / 2, Math.PI, 0, false);
+            ctx.lineTo(cx + openW / 2, archBase);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#9c8360';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            bCtx.fillStyle = '#181818';
+            bCtx.beginPath();
+            bCtx.moveTo(cx - openW / 2, archBase);
+            bCtx.lineTo(cx - openW / 2, springY);
+            bCtx.arc(cx, springY, openW / 2, Math.PI, 0, false);
+            bCtx.lineTo(cx + openW / 2, archBase);
+            bCtx.closePath();
+            bCtx.fill();
+
+            ctx.fillStyle = '#e5d4b6';
+            ctx.fillRect(i * archW - 1.5, topY + 10, 3, tierHeights[t] - 12);
+          }
+        }
+
+        const atticH = tierHeights[3];
+        ctx.fillStyle = '#e6d6bc';
+        ctx.fillRect(0, 0, w, 8);
+        ctx.fillStyle = '#9e845e';
+        ctx.fillRect(0, 8, w, 4);
+        for (let i = 0; i < arches; i++) {
+          const cx = (i + 0.5) * archW;
+          ctx.fillStyle = '#e4d4b9';
+          ctx.fillRect(i * archW - 1.5, 10, 3, atticH - 12);
+          if (i % 2 === 0) {
+            ctx.fillStyle = '#362c22';
+            ctx.fillRect(cx - 5, 22, 10, 14);
+            bCtx.fillStyle = '#242424';
+            bCtx.fillRect(cx - 5, 22, 10, 14);
+          }
+          ctx.fillStyle = '#8b7350';
+          ctx.fillRect(cx - 2, 12, 4, 4);
+        }
+
+        return {
+          map: finalizeTexture(cCan, true),
+          bumpMap: finalizeTexture(bCan, false),
+        };
+      }
+
+      function createParthenonFriezeTexture() {
+        const w = 512;
+        const h = 64;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#e5dac3';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#bfb096';
+        ctx.fillRect(0, 0, w, 8);
+        ctx.fillRect(0, h - 10, w, 10);
+        const count = 16;
+        const seg = w / count;
+        for (let i = 0; i < count; i++) {
+          const x = i * seg;
+          ctx.fillStyle = '#d4c6aa';
+          ctx.fillRect(x, 8, seg * 0.4, h - 18);
+          ctx.fillStyle = '#8f8068';
+          ctx.fillRect(x + seg * 0.06, 12, 2.5, h - 26);
+          ctx.fillRect(x + seg * 0.18, 12, 2.5, h - 26);
+          ctx.fillRect(x + seg * 0.3, 12, 2.5, h - 26);
+          ctx.fillStyle = 'rgba(130,110,88,0.25)';
+          ctx.beginPath();
+          ctx.arc(x + seg * 0.7, h * 0.5, seg * 0.18, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return finalizeTexture(canvas, true, 2, 1);
+      }
+
+      function createEarthTextures() {
+        const w = 1024;
+        const h = 512;
+        const aCan = document.createElement('canvas');
+        aCan.width = w;
+        aCan.height = h;
+        const aCtx = aCan.getContext('2d');
+        const aImg = aCtx.createImageData(w, h);
+
+        const rCan = document.createElement('canvas');
+        rCan.width = w;
+        rCan.height = h;
+        const rCtx = rCan.getContext('2d');
+        const rImg = rCtx.createImageData(w, h);
+
+        const bCan = document.createElement('canvas');
+        bCan.width = w;
+        bCan.height = h;
+        const bCtx = bCan.getContext('2d');
+        const bImg = bCtx.createImageData(w, h);
+
+        const continents = [
+          [-100, 44, 34, 24, 0.55],
+          [-62, -16, 18, 28, 0.52],
+          [16, 50, 26, 18, 0.48],
+          [22, 6, 28, 28, 0.58],
+          [82, 46, 52, 26, 0.62],
+          [134, -24, 20, 14, 0.5],
+          [-42, 72, 16, 12, 0.45],
+        ];
+
+        for (let y = 0; y < h; y++) {
+          const v = y / h;
+          const lat = (0.5 - v) * 180;
+          const absLat = Math.abs(lat);
+          for (let x = 0; x < w; x++) {
+            const u = x / w;
+            const lon = u * 360 - 180;
+            let landBias = 0;
+            for (const [clon, clat, rx, ry, wt] of continents) {
+              const dx = (lon - clon) / rx;
+              const dy = (lat - clat) / ry;
+              const dist2 = dx * dx + dy * dy;
+              if (dist2 < 2.2) landBias += wt * Math.exp(-dist2 * 1.45);
+            }
+            if (lat < -64) landBias += Math.min(1, (-64 - lat) / 14) * 0.95;
+
+            const noise = fbm2D(u * 10, v * 5, 5, 701, 10);
+            const detail = fbm2D(u * 26, v * 13, 3, 911, 26);
+            const elev = landBias + (noise - 0.48) * 0.58 + (detail - 0.5) * 0.16;
+            const idx = (y * w + x) * 4;
+
+            let r, g, b, rough, bump;
+            if (absLat > 78 - detail * 8 || lat < -68 + noise * 6) {
+              r = 228 + detail * 18;
+              g = 235 + detail * 16;
+              b = 242 + detail * 12;
+              rough = 185;
+              bump = 165;
+            } else if (elev < 0.23) {
+              const depth = Math.max(0, Math.min(1, (0.23 - elev) / 0.35));
+              r = 12 + (1 - depth) * 28;
+              g = 48 + (1 - depth) * 76;
+              b = 112 + (1 - depth) * 84;
+              rough = 72;
+              bump = 110;
+            } else {
+              const landH = Math.min(1, (elev - 0.23) / 0.55);
+              const aridity = Math.exp(-Math.pow((absLat - 25) / 13, 2)) * (0.6 + detail * 0.5);
+              if (landH > 0.72) {
+                r = 175 + landH * 60;
+                g = 172 + landH * 60;
+                b = 168 + landH * 62;
+                rough = 220;
+              } else if (aridity > 0.58 && lon > -20 && lon < 135) {
+                r = 194 + detail * 28;
+                g = 162 + detail * 24;
+                b = 112 + detail * 18;
+                rough = 232;
+              } else {
+                r = 46 + landH * 66 + aridity * 54;
+                g = 94 + landH * 36 + aridity * 22;
+                b = 44 + landH * 24 + aridity * 16;
+                rough = 212;
+              }
+              bump = Math.round(132 + landH * 118);
+            }
+
+            aImg.data[idx] = Math.min(255, Math.max(0, Math.round(r)));
+            aImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)));
+            aImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)));
+            aImg.data[idx + 3] = 255;
+            rImg.data[idx] = rImg.data[idx + 1] = rImg.data[idx + 2] = rough;
+            rImg.data[idx + 3] = 255;
+            bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bump;
+            bImg.data[idx + 3] = 255;
+          }
+        }
+        aCtx.putImageData(aImg, 0, 0);
+        rCtx.putImageData(rImg, 0, 0);
+        bCtx.putImageData(bImg, 0, 0);
+
+        const cCan = document.createElement('canvas');
+        cCan.width = 512;
+        cCan.height = 256;
+        const cCtx = cCan.getContext('2d');
+        const cImg = cCtx.createImageData(512, 256);
+        for (let y = 0; y < 256; y++) {
+          const v = y / 256;
+          for (let x = 0; x < 512; x++) {
+            const u = x / 512;
+            const swirl = fbm2D(u * 6 + Math.sin(v * Math.PI * 3) * 0.4, v * 4, 5, 1337, 6);
+            const alpha = Math.max(0, Math.min(1, (swirl - 0.52) * 3.1));
+            const idx = (y * 512 + x) * 4;
+            cImg.data[idx] = 248;
+            cImg.data[idx + 1] = 250;
+            cImg.data[idx + 2] = 255;
+            cImg.data[idx + 3] = Math.round(alpha * 225);
+          }
+        }
+        cCtx.putImageData(cImg, 0, 0);
+
+        return {
+          map: finalizeTexture(aCan, true),
+          roughnessMap: finalizeTexture(rCan, false),
+          bumpMap: finalizeTexture(bCan, false),
+          cloudMap: finalizeTexture(cCan, true),
+        };
+      }
+
+      function createMarsTextures() {
+        const w = 1024;
+        const h = 512;
+        const aCan = document.createElement('canvas');
+        aCan.width = w;
+        aCan.height = h;
+        const aCtx = aCan.getContext('2d');
+        const aImg = aCtx.createImageData(w, h);
+        const bCan = document.createElement('canvas');
+        bCan.width = w;
+        bCan.height = h;
+        const bCtx = bCan.getContext('2d');
+        const bImg = bCtx.createImageData(w, h);
+
+        for (let y = 0; y < h; y++) {
+          const v = y / h;
+          const absLat = Math.abs((0.5 - v) * 180);
+          for (let x = 0; x < w; x++) {
+            const u = x / w;
+            const n1 = fbm2D(u * 8, v * 4, 5, 223, 8);
+            const n2 = fbm2D(u * 20, v * 10, 4, 443, 20);
+            const canyon =
+              Math.exp(-Math.pow((u - 0.32) / 0.08, 2)) *
+              Math.exp(-Math.pow((v - 0.54 + (u - 0.32) * 0.25) / 0.014, 2));
+
+            let r = 178 + (n1 - 0.5) * 78 + (n2 - 0.5) * 32 - canyon * 68;
+            let g = 96 + (n1 - 0.5) * 52 + (n2 - 0.5) * 20 - canyon * 46;
+            let b = 62 + (n1 - 0.5) * 36 + (n2 - 0.5) * 14 - canyon * 34;
+            let bump = 128 + (n1 - 0.5) * 90 + (n2 - 0.5) * 55 - canyon * 110;
+
+            if (n1 < 0.38) {
+              const dark = (0.38 - n1) * 2.2;
+              r *= 1 - dark * 0.36;
+              g *= 1 - dark * 0.38;
+              b *= 1 - dark * 0.34;
+            }
+            if (absLat > 80 - n2 * 6) {
+              r = 236;
+              g = 228;
+              b = 218;
+              bump = 170;
+            }
+            const idx = (y * w + x) * 4;
+            aImg.data[idx] = Math.min(255, Math.max(0, Math.round(r)));
+            aImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)));
+            aImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)));
+            aImg.data[idx + 3] = 255;
+            const bv = Math.min(255, Math.max(0, Math.round(bump)));
+            bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bv;
+            bImg.data[idx + 3] = 255;
+          }
+        }
+        aCtx.putImageData(aImg, 0, 0);
+        bCtx.putImageData(bImg, 0, 0);
+        return {
+          map: finalizeTexture(aCan, true),
+          bumpMap: finalizeTexture(bCan, false),
+        };
+      }
+
+      function createJupiterTexture() {
+        const w = 1024;
+        const h = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const img = ctx.createImageData(w, h);
+        const bands = [
+          [136, 128, 118],
+          [194, 168, 134],
+          [156, 108, 76],
+          [224, 206, 178],
+          [184, 122, 78],
+          [234, 222, 198],
+          [176, 102, 66],
+          [216, 190, 156],
+          [164, 124, 92],
+          [210, 184, 152],
+          [134, 126, 116],
+        ];
+        for (let y = 0; y < h; y++) {
+          const v = y / h;
+          for (let x = 0; x < w; x++) {
+            const u = x / w;
+            const turb =
+              (fbm2D(u * 12, v * 16, 4, 881, 12) - 0.5) * 0.05 +
+              Math.sin(u * Math.PI * 10 + v * 22) * 0.006;
+            const bv = Math.max(0, Math.min(0.999, v + turb)) * (bands.length - 1);
+            const bi = Math.floor(bv);
+            const frac = bv - bi;
+            const c0 = bands[bi];
+            const c1 = bands[Math.min(bands.length - 1, bi + 1)];
+            let r = c0[0] + (c1[0] - c0[0]) * frac;
+            let g = c0[1] + (c1[1] - c0[1]) * frac;
+            let b = c0[2] + (c1[2] - c0[2]) * frac;
+
+            const gx = (u - 0.58) / 0.072;
+            const gy = (v - 0.62) / 0.044;
+            const gd = Math.sqrt(gx * gx + gy * gy);
+            if (gd < 1.15) {
+              const wt = Math.pow(Math.max(0, 1 - gd / 1.15), 1.4);
+              const swirl = Math.sin(gd * 14 + Math.atan2(gy, gx) * 2) * 14;
+              r = r * (1 - wt) + (206 + swirl) * wt;
+              g = g * (1 - wt) + (98 + swirl * 0.5) * wt;
+              b = b * (1 - wt) + (68 + swirl * 0.3) * wt;
+            }
+            const idx = (y * w + x) * 4;
+            img.data[idx] = Math.min(255, Math.max(0, Math.round(r)));
+            img.data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)));
+            img.data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)));
+            img.data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        return finalizeTexture(canvas, true);
+      }
+
+      function createSaturnTextures() {
+        const w = 512;
+        const h = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        const img = ctx.createImageData(w, h);
+        const bands = [
+          [172, 166, 134],
+          [214, 198, 158],
+          [232, 214, 174],
+          [198, 176, 132],
+          [238, 224, 186],
+          [218, 198, 152],
+          [188, 168, 128],
+          [226, 208, 166],
+          [164, 158, 132],
+        ];
+        for (let y = 0; y < h; y++) {
+          const v = y / h;
+          for (let x = 0; x < w; x++) {
+            const u = x / w;
+            const n = (fbm2D(u * 8, v * 12, 3, 557, 8) - 0.5) * 0.025;
+            const bv = Math.max(0, Math.min(0.999, v + n)) * (bands.length - 1);
+            const bi = Math.floor(bv);
+            const frac = bv - bi;
+            const c0 = bands[bi];
+            const c1 = bands[Math.min(bands.length - 1, bi + 1)];
+            const idx = (y * w + x) * 4;
+            img.data[idx] = Math.round(c0[0] + (c1[0] - c0[0]) * frac);
+            img.data[idx + 1] = Math.round(c0[1] + (c1[1] - c0[1]) * frac);
+            img.data[idx + 2] = Math.round(c0[2] + (c1[2] - c0[2]) * frac);
+            img.data[idx + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+
+        const rCan = document.createElement('canvas');
+        rCan.width = 512;
+        rCan.height = 16;
+        const rCtx = rCan.getContext('2d');
+        const rImg = rCtx.createImageData(512, 16);
+        for (let x = 0; x < 512; x++) {
+          const t = x / 511;
+          let alpha = 0;
+          let r = 220;
+          let g = 204;
+          let b = 172;
+          if (t < 0.04) alpha = 0;
+          else if (t < 0.22) {
+            alpha = 0.22 + 0.12 * Math.sin(t * 140);
+            r = 164;
+            g = 152;
+            b = 136;
+          } else if (t < 0.58) {
+            const band = Math.sin(t * 190) * 0.1 + Math.cos(t * 420) * 0.06;
+            alpha = Math.min(0.95, 0.78 + band);
+            r = 236 + band * 40;
+            g = 222 + band * 35;
+            b = 186 + band * 30;
+          } else if (t < 0.65) {
+            alpha = 0.04;
+            r = 90;
+            g = 86;
+            b = 82;
+          } else if (t < 0.9) {
+            if (t > 0.835 && t < 0.855) alpha = 0.06;
+            else {
+              const band = Math.sin(t * 210) * 0.08;
+              alpha = 0.58 + band;
+              r = 212 + band * 30;
+              g = 200 + band * 26;
+              b = 176 + band * 24;
+            }
+          } else if (t > 0.935 && t < 0.96) {
+            alpha = 0.35;
+            r = 224;
+            g = 216;
+            b = 198;
+          }
+          for (let y = 0; y < 16; y++) {
+            const idx = (y * 512 + x) * 4;
+            rImg.data[idx] = Math.min(255, Math.max(0, Math.round(r)));
+            rImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(g)));
+            rImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(b)));
+            rImg.data[idx + 3] = Math.min(255, Math.max(0, Math.round(alpha * 255)));
+          }
+        }
+        rCtx.putImageData(rImg, 0, 0);
+        return {
+          planetMap: finalizeTexture(canvas, true),
+          ringMap: finalizeTexture(rCan, true),
+        };
+      }
+
+      function createMoonTextures() {
+        const w = 1024;
+        const h = 512;
+        const aCan = document.createElement('canvas');
+        aCan.width = w;
+        aCan.height = h;
+        const aCtx = aCan.getContext('2d');
+        const bCan = document.createElement('canvas');
+        bCan.width = w;
+        bCan.height = h;
+        const bCtx = bCan.getContext('2d');
+        const aImg = aCtx.createImageData(w, h);
+        const bImg = bCtx.createImageData(w, h);
+
+        for (let y = 0; y < h; y++) {
+          const v = y / h;
+          for (let x = 0; x < w; x++) {
+            const u = x / w;
+            const n = fbm2D(u * 8, v * 4, 5, 607, 8);
+            const maria = n < 0.44 ? (0.44 - n) * 1.9 : 0;
+            const shade = Math.max(76, Math.min(218, 178 + (n - 0.5) * 65 - maria * 92));
+            const idx = (y * w + x) * 4;
+            aImg.data[idx] = Math.round(shade * 1.01);
+            aImg.data[idx + 1] = Math.round(shade);
+            aImg.data[idx + 2] = Math.round(shade * 0.98);
+            aImg.data[idx + 3] = 255;
+            const bump = Math.round(128 + (n - 0.5) * 65);
+            bImg.data[idx] = bImg.data[idx + 1] = bImg.data[idx + 2] = bump;
+            bImg.data[idx + 3] = 255;
+          }
+        }
+        aCtx.putImageData(aImg, 0, 0);
+        bCtx.putImageData(bImg, 0, 0);
+
+        const rand = mulberry32(2026);
+        for (let i = 0; i < 110; i++) {
+          const cx = rand() * w;
+          const cy = 24 + rand() * (h - 48);
+          const r = 3 + Math.pow(rand(), 2.2) * 32;
+          const ag = aCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.25);
+          ag.addColorStop(0, 'rgba(110,112,116,0.35)');
+          ag.addColorStop(0.75, 'rgba(130,132,136,0.18)');
+          ag.addColorStop(0.9, 'rgba(220,222,226,0.35)');
+          ag.addColorStop(1, 'rgba(220,222,226,0)');
+          aCtx.fillStyle = ag;
+          aCtx.beginPath();
+          aCtx.arc(cx, cy, r * 1.25, 0, Math.PI * 2);
+          aCtx.fill();
+
+          const bg = bCtx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.2);
+          bg.addColorStop(0, 'rgba(40,40,40,0.65)');
+          bg.addColorStop(0.72, 'rgba(65,65,65,0.45)');
+          bg.addColorStop(0.88, 'rgba(235,235,235,0.72)');
+          bg.addColorStop(1, 'rgba(128,128,128,0)');
+          bCtx.fillStyle = bg;
+          bCtx.beginPath();
+          bCtx.arc(cx, cy, r * 1.2, 0, Math.PI * 2);
+          bCtx.fill();
+        }
+        return {
+          map: finalizeTexture(aCan, true),
+          bumpMap: finalizeTexture(bCan, false),
+        };
+      }
+
+      // ============================================================
+      // 4. Shared Disposal & Geometry Helpers
+      // ============================================================
+      function trackDisposables(root, extraTextures = []) {
+        return () => {
+          const geos = new Set();
+          const mats = new Set();
+          root.traverse((obj) => {
+            if (obj.isMesh || obj.isLine) {
+              geos.add(obj.geometry);
+              if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
+              else mats.add(obj.material);
+            }
+          });
+          geos.forEach((g) => g.dispose());
+          mats.forEach((m) => m.dispose());
+          extraTextures.forEach((t) => t.dispose());
+        };
+      }
+
+      function enableShadows(root) {
+        root.traverse((obj) => {
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
+      }
+
+      function addStrut(parent, p1, p2, radius, mat, segs = 6) {
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const len = dir.length();
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, segs), mat);
+        mesh.position.copy(p1).addScaledVector(dir, 0.5);
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        parent.add(mesh);
+        return mesh;
+      }
+
+      // ============================================================
+      // 5. Architectural Landmark Builders (1 unit = 100 real meters)
+      // ============================================================
+      function buildEiffelTower() {
+        const root = new THREE.Group();
+        const ironMat = new THREE.MeshStandardMaterial({ color: 0x8f6b47, metalness: 0.72, roughness: 0.42 });
+        const darkIronMat = new THREE.MeshStandardMaterial({ color: 0x5c422a, metalness: 0.78, roughness: 0.36 });
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0xcabca6, roughness: 0.85, metalness: 0.05 });
+        const brassMat = new THREE.MeshStandardMaterial({ color: 0xdcb46b, metalness: 0.9, roughness: 0.22 });
+
+        const legProfile = (t) => {
+          if (t <= 0.175) return THREE.MathUtils.lerp(0.625, 0.34, Math.pow(t / 0.175, 0.88));
+          if (t <= 0.35) return THREE.MathUtils.lerp(0.32, 0.195, Math.pow((t - 0.175) / 0.175, 0.92));
+          if (t <= 0.836) return THREE.MathUtils.lerp(0.185, 0.052, Math.pow((t - 0.35) / 0.486, 0.72));
+          return 0.045;
+        };
+
+        const H = 3.3;
+        const corners = [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ];
+        corners.forEach(([sx, sz]) => {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.075, 0.24), stoneMat);
+          pier.position.set(sx * 0.54, 0.0375, sz * 0.54);
+          root.add(pier);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.025, 0.21), darkIronMat);
+          cap.position.set(sx * 0.535, 0.085, sz * 0.535);
+          root.add(cap);
+        });
+
+        const tiers = [0, 0.06, 0.12, 0.175, 0.26, 0.35, 0.45, 0.55, 0.65, 0.75, 0.836];
+        const cornerAt = (i, sx, sz, inset = 1) => {
+          const t = tiers[i];
+          const s = legProfile(t) * inset;
+          return new THREE.Vector3(sx * s, Math.max(0.05, t * H), sz * s);
+        };
+
+        for (let i = 0; i < tiers.length - 1; i++) {
+          const tMid = (tiers[i] + tiers[i + 1]) * 0.5;
+          const isLower = tMid < 0.36;
+          const chordR = isLower ? 0.026 : THREE.MathUtils.lerp(0.02, 0.011, (tMid - 0.35) / 0.5);
+          const braceR = chordR * 0.46;
+
+          for (let c = 0; c < 4; c++) {
+            const [sx, sz] = corners[c];
+            const [nx, nz] = corners[(c + 1) % 4];
+            const p0 = cornerAt(i, sx, sz);
+            const p1 = cornerAt(i + 1, sx, sz);
+            addStrut(root, p0, p1, chordR, ironMat);
+
+            if (i < 5) {
+              const q0 = cornerAt(i, sx, sz, 0.68);
+              const q1 = cornerAt(i + 1, sx, sz, 0.68);
+              addStrut(root, q0, q1, chordR * 0.72, darkIronMat);
+              addStrut(root, p0, q0, braceR, darkIronMat);
+              addStrut(root, p0, q1, braceR * 0.85, ironMat);
+              addStrut(root, q0, p1, braceR * 0.85, ironMat);
+            }
+            const b0 = cornerAt(i, nx, nz);
+            const b1 = cornerAt(i + 1, nx, nz);
+            if (i >= 2) {
+              addStrut(root, p0, b1, braceR, ironMat);
+              addStrut(root, b0, p1, braceR, ironMat);
+              addStrut(root, p1, b1, braceR * 1.15, darkIronMat);
+            } else {
+              addStrut(root, p1, b1, braceR * 0.85, darkIronMat);
+            }
+          }
+        }
+
+        for (let side = 0; side < 4; side++) {
+          const ag = new THREE.Group();
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.022, 8, 28, Math.PI), darkIronMat);
+          arch.position.set(0, 0.14, 0.44);
+          ag.add(arch);
+          ag.rotation.y = (side * Math.PI) / 2;
+          root.add(ag);
+        }
+
+        const buildDeck = (y, width, height) => {
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(width, height, width), darkIronMat);
+          slab.position.y = y;
+          root.add(slab);
+          const apron = new THREE.Mesh(new THREE.BoxGeometry(width * 0.94, height * 0.9, width * 0.94), ironMat);
+          apron.position.y = y - height * 0.85;
+          root.add(apron);
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(width * 1.03, height * 0.42, width * 1.03), brassMat);
+          rail.position.y = y + height * 0.55;
+          root.add(rail);
+        };
+        buildDeck(0.576, 0.72, 0.055);
+        buildDeck(1.157, 0.44, 0.048);
+        buildDeck(2.76, 0.16, 0.042);
+
+        const pav = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.12, 16), ironMat);
+        pav.position.y = 2.83;
+        root.add(pav);
+        const glassBand = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.062, 0.062, 0.045, 16),
+          new THREE.MeshStandardMaterial({ color: 0xffebb8, emissive: 0xffcc66, emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.3 }),
+        );
+        glassBand.position.y = 2.825;
+        root.add(glassBand);
+        const cupola = new THREE.Mesh(new THREE.SphereGeometry(0.054, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), darkIronMat);
+        cupola.position.y = 2.89;
+        root.add(cupola);
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.032, 0.18, 12), ironMat);
+        spire.position.y = 3.01;
+        root.add(spire);
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.01, 0.22, 8), brassMat);
+        mast.position.y = 3.19;
+        root.add(mast);
+        const tip = new THREE.Mesh(
+          new THREE.SphereGeometry(0.012, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffc450, emissiveIntensity: 0.9, roughness: 0.2 }),
+        );
+        tip.position.y = 3.295;
+        root.add(tip);
+
+        enableShadows(root);
+        return { root, coreSizeLocal: 3.3, footprintRadiusLocal: 0.72, dispose: trackDisposables(root) };
+      }
+
+      function buildGreatPyramid() {
+        const root = new THREE.Group();
+        const { map, bumpMap } = createLimestoneBlockTextures();
+        const stoneMat = new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.028, roughness: 0.88, metalness: 0.04 });
+        const turaCapMat = new THREE.MeshStandardMaterial({ color: 0xe6d6b8, roughness: 0.62, metalness: 0.06 });
+        const goldCapMat = new THREE.MeshStandardMaterial({ color: 0xe2bc6e, roughness: 0.24, metalness: 0.88 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x3b2f1f, roughness: 0.95 });
+
+        const plinth = new THREE.Mesh(
+          new THREE.BoxGeometry(2.44, 0.04, 2.44),
+          new THREE.MeshStandardMaterial({ color: 0xb99a6d, roughness: 0.94 }),
+        );
+        plinth.position.y = 0.02;
+        root.add(plinth);
+
+        const baseRadius = 2.303 / Math.SQRT2;
+        const pyrGeo = new THREE.ConeGeometry(baseRadius, 1.385, 4, 1);
+        pyrGeo.rotateY(Math.PI / 4);
+        const pyr = new THREE.Mesh(pyrGeo, stoneMat);
+        pyr.position.y = 1.385 / 2;
+        root.add(pyr);
+
+        const capGeo = new THREE.ConeGeometry(baseRadius * 0.24, 1.385 * 0.24, 4, 1);
+        capGeo.rotateY(Math.PI / 4);
+        const cap = new THREE.Mesh(capGeo, turaCapMat);
+        cap.position.y = 1.385 - (1.385 * 0.24) / 2 + 0.002;
+        root.add(cap);
+
+        const tipGeo = new THREE.ConeGeometry(baseRadius * 0.24 * 0.28, 1.385 * 0.068, 4, 1);
+        tipGeo.rotateY(Math.PI / 4);
+        const tip = new THREE.Mesh(tipGeo, goldCapMat);
+        tip.position.y = 1.385 - (1.385 * 0.068) / 2 + 0.005;
+        root.add(tip);
+
+        [2.33, 2.22, 2.08].forEach((w, i) => {
+          const step = new THREE.Mesh(new THREE.BoxGeometry(w, 0.038, w), stoneMat);
+          step.position.y = 0.038 * (i + 0.5);
+          root.add(step);
+        });
+
+        const portal = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.08), darkMat);
+        portal.position.set(0, 0.21, 0.99);
+        root.add(portal);
+        const lc = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.09), turaCapMat);
+        lc.position.set(-0.04, 0.295, 0.96);
+        lc.rotation.z = 0.65;
+        root.add(lc);
+        const rc = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.09), turaCapMat);
+        rc.position.set(0.04, 0.295, 0.96);
+        rc.rotation.z = -0.65;
+        root.add(rc);
+
+        enableShadows(root);
+        return { root, coreSizeLocal: 1.385, footprintRadiusLocal: 1.65, dispose: trackDisposables(root, [map, bumpMap]) };
+      }
+
+      function buildParthenon() {
+        const root = new THREE.Group();
+        const friezeTex = createParthenonFriezeTexture();
+        const marbleMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc4, roughness: 0.72, metalness: 0.04 });
+        const warmMat = new THREE.MeshStandardMaterial({ color: 0xd9c7a7, roughness: 0.78, metalness: 0.04 });
+        const friezeMat = new THREE.MeshStandardMaterial({ map: friezeTex, roughness: 0.7, metalness: 0.05 });
+        const roofMat = new THREE.MeshStandardMaterial({ color: 0xb9825c, roughness: 0.82, metalness: 0.05 });
+
+        const L = 0.695;
+        const W = 0.309;
+        const H = 0.137;
+
+        for (let s = 0; s < 3; s++) {
+          const shrink = s * 0.014;
+          const step = new THREE.Mesh(new THREE.BoxGeometry(L + 0.028 - shrink, 0.006, W + 0.028 - shrink), s === 2 ? marbleMat : warmMat);
+          step.position.y = s * 0.006 + 0.003;
+          root.add(step);
+        }
+
+        const cols = [];
+        const hx = L * 0.468;
+        const hz = W * 0.455;
+        for (let ix = 0; ix < 17; ix++) {
+          const x = -hx + (ix / 16) * (hx * 2);
+          for (let iz = 0; iz < 8; iz++) {
+            if (ix === 0 || ix === 16 || iz === 0 || iz === 7) cols.push([x, -hz + (iz / 7) * (hz * 2)]);
+          }
+        }
+        const colH = 0.074;
+        const shafts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0072, 0.0094, colH, 12), marbleMat, cols.length);
+        const echs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0105, 0.007, 0.004, 12), marbleMat, cols.length);
+        const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.021, 0.0055, 0.021), warmMat, cols.length);
+        const dummy = new THREE.Object3D();
+        cols.forEach(([x, z], i) => {
+          dummy.position.set(x, 0.018 + colH / 2, z);
+          dummy.updateMatrix();
+          shafts.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(x, 0.018 + colH + 0.002, z);
+          dummy.updateMatrix();
+          echs.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(x, 0.018 + colH + 0.0055, z);
+          dummy.updateMatrix();
+          caps.setMatrixAt(i, dummy.matrix);
+        });
+        shafts.computeBoundingSphere();
+        echs.computeBoundingSphere();
+        caps.computeBoundingSphere();
+        root.add(shafts, echs, caps);
+
+        const cella = new THREE.Mesh(new THREE.BoxGeometry(L * 0.72, colH * 0.96, W * 0.62), warmMat);
+        cella.position.y = 0.018 + colH * 0.48;
+        root.add(cella);
+
+        const entY = 0.018 + colH + 0.008;
+        const architrave = new THREE.Mesh(new THREE.BoxGeometry(L * 0.965, 0.012, W * 0.96), marbleMat);
+        architrave.position.y = entY + 0.006;
+        root.add(architrave);
+        const frieze = new THREE.Mesh(new THREE.BoxGeometry(L * 0.97, 0.011, W * 0.965), friezeMat);
+        frieze.position.y = entY + 0.0175;
+        root.add(frieze);
+        const cornice = new THREE.Mesh(new THREE.BoxGeometry(L, 0.004, W * 1.01), marbleMat);
+        cornice.position.y = entY + 0.025;
+        root.add(cornice);
+
+        const peakH = Math.max(0.012, H - (entY + 0.027));
+        const pedShape = new THREE.Shape();
+        pedShape.moveTo(-W / 2, 0);
+        pedShape.lineTo(W / 2, 0);
+        pedShape.lineTo(0, peakH);
+        pedShape.closePath();
+
+        const pedGeo = new THREE.ExtrudeGeometry(pedShape, { depth: L * 0.99, bevelEnabled: false });
+        pedGeo.center();
+        pedGeo.rotateY(Math.PI / 2);
+        const roof = new THREE.Mesh(pedGeo, roofMat);
+        roof.position.y = entY + 0.027 + peakH / 2;
+        root.add(roof);
+
+        [-1, 1].forEach((sx) => {
+          const gGeo = new THREE.ExtrudeGeometry(pedShape, { depth: 0.012, bevelEnabled: false });
+          gGeo.center();
+          gGeo.rotateY(Math.PI / 2);
+          const g = new THREE.Mesh(gGeo, marbleMat);
+          g.position.set(sx * (L * 0.495), entY + 0.027 + peakH / 2, 0);
+          root.add(g);
+        });
+
+        enableShadows(root);
+        return { root, coreSizeLocal: 0.137, footprintRadiusLocal: 0.42, dispose: trackDisposables(root, [friezeTex]) };
+      }
+
+      function buildTajMahal() {
+        const root = new THREE.Group();
+        const marbleTex = createMarbleInlayTexture();
+        const marbleMat = new THREE.MeshStandardMaterial({ map: marbleTex, color: 0xf7f2e8, roughness: 0.36, metalness: 0.06 });
+        const shadowMat = new THREE.MeshStandardMaterial({ color: 0x5c5145, roughness: 0.85, metalness: 0.04 });
+        const sandMat = new THREE.MeshStandardMaterial({ color: 0xaa6750, roughness: 0.88, metalness: 0.02 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xe3be6b, roughness: 0.2, metalness: 0.92 });
+        const waterMat = new THREE.MeshStandardMaterial({ color: 0x4c8ca8, roughness: 0.08, metalness: 0.25 });
+
+        const terrace = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.03, 1.24), sandMat);
+        terrace.position.set(0, 0.015, 0.05);
+        root.add(terrace);
+        const pool = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.008, 0.34), waterMat);
+        pool.position.set(0, 0.031, 0.5);
+        root.add(pool);
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.072, 0.95), marbleMat);
+        plinth.position.set(0, 0.066, -0.02);
+        root.add(plinth);
+
+        const baseY = 0.102;
+        const bodyS = 0.56;
+        const bodyH = 0.27;
+        const body = new THREE.Mesh(new THREE.BoxGeometry(bodyS, bodyH, bodyS), marbleMat);
+        body.position.set(0, baseY + bodyH / 2, -0.02);
+        root.add(body);
+
+        for (let i = 0; i < 4; i++) {
+          const fg = new THREE.Group();
+          fg.position.set(0, baseY, -0.02);
+          fg.rotation.y = (i * Math.PI) / 2;
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, bodyH + 0.055, 0.026), marbleMat);
+          frame.position.set(0, (bodyH + 0.055) / 2, bodyS / 2 + 0.008);
+          fg.add(frame);
+          const rec = new THREE.Mesh(new THREE.BoxGeometry(0.16, bodyH * 0.78, 0.012), shadowMat);
+          rec.position.set(0, bodyH * 0.4, bodyS / 2 + 0.018);
+          fg.add(rec);
+          const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.013, 16, 1, false, 0, Math.PI), shadowMat);
+          arch.rotation.x = Math.PI / 2;
+          arch.rotation.z = Math.PI / 2;
+          arch.position.set(0, bodyH * 0.78, bodyS / 2 + 0.018);
+          fg.add(arch);
+          [-0.18, 0.18].forEach((sx) => {
+            [0.075, 0.195].forEach((sy) => {
+              const n = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.088, 0.012), shadowMat);
+              n.position.set(sx, sy, bodyS / 2 + 0.002);
+              fg.add(n);
+            });
+          });
+          root.add(fg);
+        }
+
+        const domeBaseY = baseY + bodyH;
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.172, 0.075, 32), marbleMat);
+        drum.position.set(0, domeBaseY + 0.037, -0.02);
+        root.add(drum);
+
+        const domePts = [
+          new THREE.Vector2(0.162, 0),
+          new THREE.Vector2(0.188, 0.045),
+          new THREE.Vector2(0.192, 0.092),
+          new THREE.Vector2(0.162, 0.145),
+          new THREE.Vector2(0.098, 0.198),
+          new THREE.Vector2(0.042, 0.226),
+          new THREE.Vector2(0.008, 0.242),
+        ];
+        const dome = new THREE.Mesh(new THREE.LatheGeometry(domePts, 32), marbleMat);
+        dome.position.set(0, domeBaseY + 0.072, -0.02);
+        root.add(dome);
+
+        const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.009, 0.072, 12), goldMat);
+        finial.position.set(0, 0.692, -0.02);
+        root.add(finial);
+        [0.668, 0.688, 0.708].forEach((fy) => {
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), goldMat);
+          orb.position.set(0, fy, -0.02);
+          root.add(orb);
+        });
+
+        [
+          [-0.175, -0.175],
+          [0.175, -0.175],
+          [0.175, 0.175],
+          [-0.175, 0.175],
+        ].forEach(([ox, oz]) => {
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.06, 0.068, 8), marbleMat);
+          base.position.set(ox, domeBaseY + 0.034, oz - 0.02);
+          const cd = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), marbleMat);
+          cd.position.set(ox, domeBaseY + 0.068, oz - 0.02);
+          const cf = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.004, 0.028, 8), goldMat);
+          cf.position.set(ox, domeBaseY + 0.132, oz - 0.02);
+          root.add(base, cd, cf);
+        });
+
+        [
+          [-0.415, -0.415],
+          [0.415, -0.415],
+          [0.415, 0.415],
+          [-0.415, 0.415],
+        ].forEach(([mx, mz]) => {
+          const mg = new THREE.Group();
+          mg.position.set(mx, baseY, mz - 0.02);
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.034, 0.4, 16), marbleMat);
+          shaft.position.y = 0.2;
+          mg.add(shaft);
+          [0.14, 0.27, 0.395].forEach((by) => {
+            const b = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.032, 0.012, 16), marbleMat);
+            b.position.y = by;
+            mg.add(b);
+          });
+          const md = new THREE.Mesh(new THREE.SphereGeometry(0.025, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), marbleMat);
+          md.position.y = 0.415;
+          const mf = new THREE.Mesh(new THREE.CylinderGeometry(0.001, 0.003, 0.026, 8), goldMat);
+          mf.position.y = 0.452;
+          mg.add(md, mf);
+          root.add(mg);
+        });
+
+        enableShadows(root);
+        return { root, coreSizeLocal: 0.73, footprintRadiusLocal: 0.85, dispose: trackDisposables(root, [marbleTex]) };
+      }
+
+      function buildColosseum() {
+        const root = new THREE.Group();
+        const { map, bumpMap } = createColosseumFacadeTexture();
+        const facadeMat = new THREE.MeshStandardMaterial({
+          map,
+          bumpMap,
+          bumpScale: 0.024,
+          roughness: 0.78,
+          metalness: 0.05,
+          side: THREE.DoubleSide,
+        });
+        const travMat = new THREE.MeshStandardMaterial({ color: 0xd8c3a2, roughness: 0.82, metalness: 0.04 });
+        const brickMat = new THREE.MeshStandardMaterial({ color: 0x9c7b5c, roughness: 0.9, metalness: 0.03 });
+        const sandMat = new THREE.MeshStandardMaterial({ color: 0xc9b086, roughness: 0.95 });
+
+        const rx = 0.945;
+        const rz = 0.78;
+        const H = 0.485;
+        const radialSegs = 64;
+        const heightSegs = 4;
+        const pos = [];
+        const uvs = [];
+        const idx = [];
+
+        for (let i = 0; i <= radialSegs; i++) {
+          const u = i / radialSegs;
+          const angle = u * Math.PI * 2;
+          const ruin = angle > 0.35 && angle < 2.2 ? 0.64 + 0.36 * Math.pow(Math.abs((angle - 1.27) / 0.95), 1.6) : 1.0;
+          const localH = H * Math.min(1, ruin);
+          const x = Math.cos(angle) * rx;
+          const z = Math.sin(angle) * rz;
+          for (let j = 0; j <= heightSegs; j++) {
+            const v = j / heightSegs;
+            pos.push(x, v * localH, z);
+            uvs.push(u * 2, v * (localH / H));
+          }
+        }
+        const stride = heightSegs + 1;
+        for (let i = 0; i < radialSegs; i++) {
+          for (let j = 0; j < heightSegs; j++) {
+            const a = i * stride + j;
+            const b = (i + 1) * stride + j;
+            const c = (i + 1) * stride + j + 1;
+            const d = i * stride + j + 1;
+            idx.push(a, d, b, b, d, c);
+          }
+        }
+        const outerGeo = new THREE.BufferGeometry();
+        outerGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        outerGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        outerGeo.setIndex(idx);
+        outerGeo.computeVertexNormals();
+        root.add(new THREE.Mesh(outerGeo, facadeMat));
+
+        const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.032, 48), travMat);
+        basePlate.scale.set(rx * 1.02, 1, rz * 1.02);
+        basePlate.position.y = 0.016;
+        root.add(basePlate);
+
+        [
+          { f: 0.96, h: 0.3 },
+          { f: 0.84, h: 0.24 },
+          { f: 0.72, h: 0.16 },
+          { f: 0.59, h: 0.09 },
+        ].forEach((tier) => {
+          const shape = new THREE.Shape();
+          shape.absellipse(0, 0, rx * tier.f, rz * tier.f, 0, Math.PI * 2, false, 0);
+          const hole = new THREE.Path();
+          hole.absellipse(0, 0, rx * (tier.f - 0.12), rz * (tier.f - 0.12), 0, Math.PI * 2, true, 0);
+          shape.holes.push(hole);
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: tier.h, bevelEnabled: false, curveSegments: 48 });
+          geo.rotateX(-Math.PI / 2);
+          const mesh = new THREE.Mesh(geo, tier.f > 0.8 ? travMat : brickMat);
+          mesh.position.y = 0.025;
+          root.add(mesh);
+        });
+
+        const arena = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.032, 40), sandMat);
+        arena.scale.set(rx * 0.45, 1, rz * 0.44);
+        arena.position.y = 0.036;
+        root.add(arena);
+
+        for (let i = -3; i <= 3; i++) {
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(rx * 0.72 - Math.abs(i) * 0.06, 0.048, 0.018), brickMat);
+          rib.position.set(0, 0.05, i * 0.068);
+          root.add(rib);
+        }
+
+        enableShadows(root);
+        return { root, coreSizeLocal: 0.485, footprintRadiusLocal: 0.98, dispose: trackDisposables(root, [map, bumpMap]) };
+      }
+
+      function buildHumanScaleFigure() {
+        const g = new THREE.Group();
+        const brassMat = new THREE.MeshStandardMaterial({
+          color: 0xf4cf76,
+          emissive: 0xdca840,
+          emissiveIntensity: 0.35,
+          roughness: 0.25,
+          metalness: 0.85,
+        });
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.035, 0.048, 24),
+          new THREE.MeshBasicMaterial({ color: 0xf4cf76, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }),
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = 0.002;
+        g.add(halo);
+
+        const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.003, 0.007, 4, 8), brassMat);
+        torso.position.y = 0.0105;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.0022, 8, 8), brassMat);
+        head.position.y = 0.0162;
+        g.add(torso, head);
+
+        const pinGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 0.02, 0),
+          new THREE.Vector3(0, 0.14, 0),
+        ]);
+        g.add(new THREE.Line(pinGeo, new THREE.LineBasicMaterial({ color: 0xf4cf76, transparent: true, opacity: 0.6 })));
+        return g;
+      }
+
+      // ============================================================
+      // 6. Planetary Model Builders
+      // ============================================================
+      const DEG2RAD = Math.PI / 180;
+
+      function createAtmosphereMesh(radius, hexColor, intensity = 0.65, power = 3.2) {
+        const mat = new THREE.ShaderMaterial({
+          uniforms: {
+            uColor: { value: new THREE.Color(hexColor) },
+            uIntensity: { value: intensity },
+            uPower: { value: power },
+          },
+          vertexShader: `
+            varying vec3 vNormal;
+            varying vec3 vViewDir;
+            void main() {
+              vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+              vNormal = normalize(normalMatrix * normal);
+              vViewDir = normalize(-mvPosition.xyz);
+              gl_Position = projectionMatrix * mvPosition;
+            }
+          `,
+          fragmentShader: `
+            uniform vec3 uColor;
+            uniform float uIntensity;
+            uniform float uPower;
+            varying vec3 vNormal;
+            varying vec3 vViewDir;
+            void main() {
+              float rim = 1.0 - max(0.0, dot(vNormal, vViewDir));
+              float glow = pow(rim, uPower) * uIntensity;
+              gl_FragColor = vec4(uColor * glow, glow);
+            }
+          `,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.FrontSide,
+        });
+        const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 32), mat);
+        mesh.name = 'Atmosphere';
+        return mesh;
+      }
+
+      function createAxialSpindle(radius) {
+        const spindle = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0xd8b46a,
+          metalness: 0.9,
+          roughness: 0.25,
+          transparent: true,
+          opacity: 0.72,
+        });
+        const poleLen = radius * 1.24;
+        spindle.add(new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, poleLen * 2, 10), mat));
+        const north = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.036, 12), mat);
+        north.position.y = poleLen + 0.016;
+        const south = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 8), mat);
+        south.position.y = -poleLen;
+        spindle.add(north, south);
+        return spindle;
+      }
+
+      function buildEarth() {
+        const root = new THREE.Group();
+        const { map, roughnessMap, bumpMap, cloudMap } = createEarthTextures();
+        const moonTex = createMoonTextures();
+
+        const tilt = new THREE.Group();
+        tilt.rotation.z = 23.4 * DEG2RAD;
+        tilt.position.y = 0.5;
+        root.add(tilt);
+
+        const body = new THREE.Mesh(
+          new THREE.SphereGeometry(0.5, 64, 48),
+          new THREE.MeshStandardMaterial({ map, roughnessMap, bumpMap, bumpScale: 0.012, roughness: 0.9, metalness: 0.08 }),
+        );
+        body.castShadow = true;
+        body.receiveShadow = true;
+        tilt.add(body);
+
+        const clouds = new THREE.Mesh(
+          new THREE.SphereGeometry(0.512, 48, 36),
+          new THREE.MeshStandardMaterial({ map: cloudMap, transparent: true, opacity: 0.85, depthWrite: false, roughness: 0.95 }),
+        );
+        tilt.add(clouds);
+
+        const atmo = createAtmosphereMesh(0.535, 0x4da8ff, 0.72, 3.0);
+        tilt.add(atmo);
+        const spindle = createAxialSpindle(0.5);
+        tilt.add(spindle);
+
+        const orbitGroup = new THREE.Group();
+        orbitGroup.position.y = 0.5;
+        orbitGroup.rotation.x = 5.1 * DEG2RAD;
+        root.add(orbitGroup);
+
+        const orbitRing = new THREE.Mesh(
+          new THREE.TorusGeometry(0.86, 0.003, 6, 72),
+          new THREE.MeshBasicMaterial({ color: 0xd8b46a, transparent: true, opacity: 0.35 }),
+        );
+        orbitRing.rotation.x = Math.PI / 2;
+        orbitGroup.add(orbitRing);
+
+        const moonPivot = new THREE.Group();
+        orbitGroup.add(moonPivot);
+        const miniMoon = new THREE.Mesh(
+          new THREE.SphereGeometry(0.5 * 0.273, 28, 20),
+          new THREE.MeshStandardMaterial({ map: moonTex.map, bumpMap: moonTex.bumpMap, bumpScale: 0.008, roughness: 0.92 }),
+        );
+        miniMoon.position.set(0.86, 0, 0);
+        moonPivot.add(miniMoon);
+
+        return {
+          root,
+          coreSizeLocal: 1.0,
+          footprintRadiusLocal: 0.58,
+          setDetailVisible: (v) => {
+            clouds.visible = v;
+            atmo.visible = v;
+            orbitGroup.visible = v;
+            spindle.visible = v;
+          },
+          update: (dt) => {
+            body.rotation.y += dt * 0.14;
+            clouds.rotation.y += dt * 0.19;
+            moonPivot.rotation.y += dt * 0.26;
+            miniMoon.rotation.y += dt * 0.1;
+          },
+          dispose: trackDisposables(root, [map, roughnessMap, bumpMap, cloudMap, moonTex.map, moonTex.bumpMap]),
+        };
+      }
+
+      function buildMars() {
+        const root = new THREE.Group();
+        const { map, bumpMap } = createMarsTextures();
+        const tilt = new THREE.Group();
+        tilt.rotation.z = 25.2 * DEG2RAD;
+        tilt.position.y = 0.5;
+        root.add(tilt);
+
+        const body = new THREE.Mesh(
+          new THREE.SphereGeometry(0.5, 64, 48),
+          new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.018, roughness: 0.88, metalness: 0.04 }),
+        );
+        body.castShadow = true;
+        body.receiveShadow = true;
+        tilt.add(body);
+
+        const atmo = createAtmosphereMesh(0.522, 0xe88d5d, 0.42, 3.6);
+        const spindle = createAxialSpindle(0.5);
+        tilt.add(atmo, spindle);
+
+        return {
+          root,
+          coreSizeLocal: 1.0,
+          footprintRadiusLocal: 0.54,
+          setDetailVisible: (v) => {
+            atmo.visible = v;
+            spindle.visible = v;
+          },
+          update: (dt) => {
+            body.rotation.y += dt * 0.14;
+          },
+          dispose: trackDisposables(root, [map, bumpMap]),
+        };
+      }
+
+      function buildSaturn() {
+        const root = new THREE.Group();
+        const { planetMap, ringMap } = createSaturnTextures();
+        const tilt = new THREE.Group();
+        tilt.rotation.z = 26.7 * DEG2RAD;
+        tilt.position.y = 0.5;
+        root.add(tilt);
+
+        const body = new THREE.Mesh(
+          new THREE.SphereGeometry(0.5, 64, 48),
+          new THREE.MeshStandardMaterial({ map: planetMap, roughness: 0.72, metalness: 0.04 }),
+        );
+        body.scale.set(1, 0.902, 1);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        tilt.add(body);
+
+        const innerR = 0.62;
+        const outerR = 1.21;
+        const ringGeo = new THREE.RingGeometry(innerR, outerR, 128, 1);
+        const posAttr = ringGeo.attributes.position;
+        const uvAttr = ringGeo.attributes.uv;
+        const tmpV = new THREE.Vector3();
+        for (let i = 0; i < posAttr.count; i++) {
+          tmpV.fromBufferAttribute(posAttr, i);
+          const u = (tmpV.length() - innerR) / (outerR - innerR);
+          uvAttr.setXY(i, Math.max(0, Math.min(1, u)), 0.5);
+        }
+        uvAttr.needsUpdate = true;
+
+        const rings = new THREE.Mesh(
+          ringGeo,
+          new THREE.MeshStandardMaterial({
+            map: ringMap,
+            transparent: true,
+            side: THREE.DoubleSide,
+            roughness: 0.62,
+            metalness: 0.08,
+            depthWrite: false,
+          }),
+        );
+        rings.rotation.x = Math.PI / 2;
+        rings.renderOrder = 2;
+        tilt.add(rings);
+
+        const atmo = createAtmosphereMesh(0.515, 0xf0d69b, 0.28, 3.8);
+        atmo.scale.set(1, 0.902, 1);
+        const spindle = createAxialSpindle(0.5);
+        tilt.add(atmo, spindle);
+
+        return {
+          root,
+          coreSizeLocal: 1.0,
+          footprintRadiusLocal: 0.95,
+          setDetailVisible: (v) => {
+            rings.visible = v;
+            atmo.visible = v;
+            spindle.visible = v;
+          },
+          update: (dt) => {
+            body.rotation.y += dt * 0.26;
+          },
+          dispose: trackDisposables(root, [planetMap, ringMap]),
+        };
+      }
+
+      function buildJupiter() {
+        const root = new THREE.Group();
+        const map = createJupiterTexture();
+        const tilt = new THREE.Group();
+        tilt.rotation.z = 3.1 * DEG2RAD;
+        tilt.position.y = 0.5;
+        root.add(tilt);
+
+        const body = new THREE.Mesh(
+          new THREE.SphereGeometry(0.5, 64, 48),
+          new THREE.MeshStandardMaterial({ map, roughness: 0.74, metalness: 0.03 }),
+        );
+        body.scale.set(1, 0.935, 1);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        tilt.add(body);
+
+        const atmo = createAtmosphereMesh(0.518, 0xe8bd8f, 0.28, 3.8);
+        atmo.scale.set(1, 0.935, 1);
+        const spindle = createAxialSpindle(0.5);
+        tilt.add(atmo, spindle);
+
+        return {
+          root,
+          coreSizeLocal: 1.0,
+          footprintRadiusLocal: 0.54,
+          setDetailVisible: (v) => {
+            atmo.visible = v;
+            spindle.visible = v;
+          },
+          update: (dt) => {
+            body.rotation.y += dt * 0.34;
+          },
+          dispose: trackDisposables(root, [map]),
+        };
+      }
+
+      function buildMoon() {
+        const root = new THREE.Group();
+        const { map, bumpMap } = createMoonTextures();
+        const tilt = new THREE.Group();
+        tilt.rotation.z = 6.7 * DEG2RAD;
+        tilt.position.y = 0.5;
+        root.add(tilt);
+
+        const body = new THREE.Mesh(
+          new THREE.SphereGeometry(0.5, 64, 48),
+          new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: 0.022, roughness: 0.94, metalness: 0.02 }),
+        );
+        body.castShadow = true;
+        body.receiveShadow = true;
+        tilt.add(body);
+
+        const spindle = createAxialSpindle(0.5);
+        tilt.add(spindle);
+
+        return {
+          root,
+          coreSizeLocal: 1.0,
+          footprintRadiusLocal: 0.52,
+          setDetailVisible: (v) => {
+            spindle.visible = v;
+          },
+          update: (dt) => {
+            body.rotation.y += dt * 0.1;
+          },
+          dispose: trackDisposables(root, [map, bumpMap]),
+        };
+      }
+
+      function createExhibitById(id) {
+        switch (id) {
+          case 'eiffel':
+            return buildEiffelTower();
+          case 'pyramid':
+            return buildGreatPyramid();
+          case 'parthenon':
+            return buildParthenon();
+          case 'taj':
+            return buildTajMahal();
+          case 'colosseum':
+            return buildColosseum();
+          case 'earth':
+            return buildEarth();
+          case 'mars':
+            return buildMars();
+          case 'saturn':
+            return buildSaturn();
+          case 'jupiter':
+            return buildJupiter();
+          case 'moon':
+            return buildMoon();
+        }
+      }
+
+      // ============================================================
+      // 7. Museum Pedestal Stage & 3-Point Lighting Rig
+      // ============================================================
+      const stageRoot = new THREE.Group();
+      scene.add(stageRoot);
+
+      const travTex = createTravertineTexture();
+      travTex.repeat.set(2, 1);
+      const dialTex = createCompassDialTexture();
+      const shadowTex = createContactShadowTexture();
+
+      const travMat = new THREE.MeshStandardMaterial({ map: travTex, color: 0xeae1d0, roughness: 0.72, metalness: 0.04 });
+      const darkStoneMat = new THREE.MeshStandardMaterial({ color: 0x1d2129, roughness: 0.56, metalness: 0.22 });
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd8b46a, metalness: 0.92, roughness: 0.24 });
+      const glowRingMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffd58a, emissiveIntensity: 0.85, roughness: 0.2 });
+
+      const topSlab = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.86, 0.055, 64), darkStoneMat);
+      topSlab.position.y = -0.0275;
+      topSlab.receiveShadow = true;
+      stageRoot.add(topSlab);
+
+      const brassRim = new THREE.Mesh(new THREE.TorusGeometry(0.845, 0.014, 16, 80), brassMat);
+      brassRim.rotation.x = Math.PI / 2;
+      brassRim.position.y = -0.008;
+      stageRoot.add(brassRim);
+
+      const glowRing = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.009, 10, 80), glowRingMat);
+      glowRing.rotation.x = Math.PI / 2;
+      glowRing.position.y = -0.058;
+      stageRoot.add(glowRing);
+
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.22, 48), travMat);
+      drum.position.y = -0.165;
+      drum.receiveShadow = true;
+      stageRoot.add(drum);
+
+      const lowerBrass = new THREE.Mesh(new THREE.TorusGeometry(0.742, 0.01, 10, 64), brassMat);
+      lowerBrass.rotation.x = Math.PI / 2;
+      lowerBrass.position.y = -0.27;
+      stageRoot.add(lowerBrass);
+
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 0.62, 32), darkStoneMat);
+      column.position.y = -0.58;
+      stageRoot.add(column);
+
+      // Extended museum gallery floor with horizon fog blend
+      const galleryFloor = new THREE.Mesh(
+        new THREE.CircleGeometry(18, 64),
+        new THREE.MeshStandardMaterial({ color: 0x161a23, roughness: 0.88, metalness: 0.08 }),
+      );
+      galleryFloor.rotation.x = -Math.PI / 2;
+      galleryFloor.position.y = -0.915;
+      galleryFloor.receiveShadow = true;
+      stageRoot.add(galleryFloor);
+
+      const floorMedallion = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.99, 0.03, 64), travMat);
+      floorMedallion.position.y = -0.9;
+      floorMedallion.receiveShadow = true;
+      stageRoot.add(floorMedallion);
+
+      const floorRing = new THREE.Mesh(new THREE.TorusGeometry(0.97, 0.008, 8, 80), brassMat);
+      floorRing.rotation.x = Math.PI / 2;
+      floorRing.position.y = -0.885;
+      stageRoot.add(floorRing);
+
+      const dialPlane = new THREE.Mesh(
+        new THREE.CircleGeometry(0.81, 64),
+        new THREE.MeshBasicMaterial({
+          map: dialTex,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      );
+      dialPlane.rotation.x = -Math.PI / 2;
+      dialPlane.position.y = 0.002;
+      stageRoot.add(dialPlane);
+
+      function makePad() {
+        const pad = new THREE.Group();
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.006, 8, 48), brassMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.005;
+        pad.add(ring);
+        const shadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.65, 0.65),
+          new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, opacity: 0.78 }),
+        );
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.y = 0.004;
+        pad.add(shadow);
+        return { pad, shadow };
+      }
+
+      const p1 = makePad();
+      const p2 = makePad();
+      p2.pad.visible = false;
+      stageRoot.add(p1.pad, p2.pad);
+
+      // Height gauge bar for landmarks
+      const heightGauge = new THREE.Group();
+      const gaugeMat = new THREE.MeshBasicMaterial({ color: 0xe6c77c, transparent: true, opacity: 0.85 });
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 6), gaugeMat);
+      stem.position.y = 0.5;
+      heightGauge.add(stem);
+      const topTick = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.003, 0.003), gaugeMat);
+      topTick.position.set(-0.028, 1, 0);
+      heightGauge.add(topTick);
+      const baseTick = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.003, 0.003), gaugeMat);
+      baseTick.position.set(-0.018, 0.004, 0);
+      heightGauge.add(baseTick);
+      [0.25, 0.5, 0.75].forEach((frac) => {
+        const tick = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.0025, 0.0025), gaugeMat);
+        tick.position.set(-0.012, frac, 0);
+        heightGauge.add(tick);
+      });
+      heightGauge.visible = false;
+      stageRoot.add(heightGauge);
+
+      // Procedural starfield dome for Orbit lighting preset
+      const starCount = 1400;
+      const starPos = new Float32Array(starCount * 3);
+      const starCol = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const r = 9 + Math.random() * 18;
+        starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        starPos[i * 3 + 1] = r * Math.cos(phi);
+        starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+        const tint = Math.random();
+        const c = new THREE.Color(tint < 0.25 ? 0xcfe4ff : tint > 0.8 ? 0xffe8c2 : 0xffffff);
+        const br = 0.55 + Math.random() * 0.45;
+        starCol[i * 3] = c.r * br;
+        starCol[i * 3 + 1] = c.g * br;
+        starCol[i * 3 + 2] = c.b * br;
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+      const starfield = new THREE.Points(
+        starGeo,
+        new THREE.PointsMaterial({ size: 0.075, vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false }),
+      );
+      starfield.visible = false;
+      scene.add(starfield);
+
+      // Lights
+      const hemiLight = new THREE.HemisphereLight(0xdce8fa, 0x3b352c, 1.45);
+      const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.35);
+      keyLight.position.set(2.4, 3.8, 2.2);
+      keyLight.castShadow = !isSoftwareGl;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 0.5;
+      keyLight.shadow.camera.far = 10;
+      keyLight.shadow.camera.left = -1.6;
+      keyLight.shadow.camera.right = 1.6;
+      keyLight.shadow.camera.top = 1.8;
+      keyLight.shadow.camera.bottom = -1.2;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.02;
+
+      const rimLight = new THREE.DirectionalLight(0x9bc4f2, 1.05);
+      rimLight.position.set(-2.6, 2.1, -2.2);
+
+      const bounceLight = new THREE.PointLight(0xffd796, 0.75, 3.5);
+      bounceLight.position.set(0, -0.05, 0.6);
+
+      scene.add(hemiLight, keyLight, rimLight, bounceLight);
+
+      function applyLighting(preset) {
+        if (preset === 'gallery') {
+          scene.background.setHex(0x131720);
+          scene.fog.color.setHex(0x131720);
+          scene.fog.density = 0.065;
+          galleryFloor.visible = true;
+          hemiLight.color.setHex(0xdce8fa);
+          hemiLight.groundColor.setHex(0x473f33);
+          hemiLight.intensity = 1.45;
+          keyLight.color.setHex(0xfff2dd);
+          keyLight.intensity = 2.35;
+          keyLight.position.set(2.4, 3.8, 2.2);
+          rimLight.color.setHex(0x9ec5f5);
+          rimLight.intensity = 1.05;
+          bounceLight.intensity = 0.75;
+          glowRingMat.emissiveIntensity = 0.85;
+          starfield.visible = false;
+        } else if (preset === 'dramatic') {
+          scene.background.setHex(0x0b0d12);
+          scene.fog.color.setHex(0x0b0d12);
+          scene.fog.density = 0.09;
+          galleryFloor.visible = true;
+          hemiLight.color.setHex(0x6e85ad);
+          hemiLight.groundColor.setHex(0x1f1914);
+          hemiLight.intensity = 0.58;
+          keyLight.color.setHex(0xffd59c);
+          keyLight.intensity = 3.1;
+          keyLight.position.set(2.8, 2.6, 1.3);
+          rimLight.color.setHex(0x6aa8ff);
+          rimLight.intensity = 1.45;
+          bounceLight.intensity = 1.15;
+          glowRingMat.emissiveIntensity = 1.25;
+          starfield.visible = false;
+        } else {
+          scene.background.setHex(0x05070c);
+          scene.fog.color.setHex(0x05070c);
+          scene.fog.density = 0.018;
+          galleryFloor.visible = false;
+          hemiLight.color.setHex(0x283858);
+          hemiLight.groundColor.setHex(0x0c1018);
+          hemiLight.intensity = 0.48;
+          keyLight.color.setHex(0xfffaf0);
+          keyLight.intensity = 3.2;
+          keyLight.position.set(3.4, 1.4, 1.8);
+          rimLight.color.setHex(0x5588cc);
+          rimLight.intensity = 0.65;
+          bounceLight.intensity = 0.25;
+          glowRingMat.emissiveIntensity = 0.5;
+          starfield.visible = true;
+        }
+      }
+
+      // ============================================================
+      // 8. State, Exhibit Mounting, Blueprint & True-Scale Math
+      // ============================================================
+      const primarySlot = new THREE.Group();
+      const secondarySlot = new THREE.Group();
+      p1.pad.add(primarySlot);
+      p2.pad.add(secondarySlot);
+
+      const blueprintMat = new THREE.MeshBasicMaterial({ color: 0x6cd3ff, wireframe: true, transparent: true, opacity: 0.56 });
+      const blueprintRingMat = new THREE.MeshBasicMaterial({ color: 0xe6c77c, wireframe: true, transparent: true, opacity: 0.42 });
+      const originalMaterials = new WeakMap();
+
+      const state = {
+        wing: 'landmarks',
+        primaryId: 'eiffel',
+        secondaryId: 'pyramid',
+        scaleMultiplier: 1.0,
+        autoRotate: true,
+        compareMode: false,
+        trueScale: true,
+        blueprintMode: false,
+        showDetails: true,
+        lighting: 'gallery',
+      };
+
+      let primaryExhibit = null;
+      let secondaryExhibit = null;
+      let primaryHumanFig = null;
+
+      let pTargetScale = 0.2;
+      let sTargetScale = 0.2;
+      let pCurScale = 0.2;
+      let sCurScale = 0.2;
+      let pTargetX = 0;
+      let sTargetX = 0.36;
+      let pCurX = 0;
+      let sCurX = 0.36;
+      let pShadowTarget = 1;
+      let sShadowTarget = 1;
+
+      function applyBlueprint(exhibit) {
+        if (!exhibit) return;
+        exhibit.root.traverse((obj) => {
+          if (obj.isMesh) {
+            if (!originalMaterials.has(obj)) originalMaterials.set(obj, obj.material);
+            obj.material = state.blueprintMode
+              ? obj.name === 'Atmosphere'
+                ? blueprintRingMat
+                : blueprintMat
+              : originalMaterials.get(obj);
+          }
+        });
+      }
+
+      function updateDetailLayers() {
+        if (primaryHumanFig) primaryHumanFig.visible = state.showDetails;
+        primaryExhibit?.setDetailVisible?.(state.showDetails);
+        secondaryExhibit?.setDetailVisible?.(state.showDetails);
+      }
+
+      function loadPrimary(id) {
+        if (primaryExhibit) {
+          primarySlot.remove(primaryExhibit.root);
+          primaryExhibit.dispose();
+          primaryExhibit = null;
+        }
+        if (primaryHumanFig) {
+          primarySlot.remove(primaryHumanFig);
+          primaryHumanFig = null;
+        }
+        const built = createExhibitById(id);
+        primaryExhibit = built;
+        primarySlot.add(built.root);
+        primarySlot.rotation.set(0, 0, 0);
+
+        if (EXHIBIT_MAP[id].wing === 'landmarks') {
+          primaryHumanFig = buildHumanScaleFigure();
+          primaryHumanFig.position.set(Math.max(0.45, built.footprintRadiusLocal * 0.92), 0, 0.25);
+          primarySlot.add(primaryHumanFig);
+        }
+        applyBlueprint(primaryExhibit);
+        updateDetailLayers();
+        pCurScale *= 0.65;
+      }
+
+      function loadSecondary(id) {
+        if (secondaryExhibit) {
+          secondarySlot.remove(secondaryExhibit.root);
+          secondaryExhibit.dispose();
+          secondaryExhibit = null;
+        }
+        if (!state.compareMode) return;
+        const built = createExhibitById(id);
+        secondaryExhibit = built;
+        secondarySlot.add(built.root);
+        secondarySlot.rotation.set(0, 0, 0);
+        applyBlueprint(secondaryExhibit);
+        updateDetailLayers();
+        sCurScale *= 0.65;
+      }
+
+      function computeDisplaySizes() {
+        const pSpec = EXHIBIT_MAP[state.primaryId];
+        const sSpec = EXHIBIT_MAP[state.secondaryId];
+        if (!state.compareMode) {
+          return { pDisp: pSpec.baseDisplaySize * state.scaleMultiplier, sDisp: 0, note: '' };
+        }
+        const crossWing = pSpec.wing !== sSpec.wing;
+        if (!state.trueScale || crossWing) {
+          return {
+            pDisp: Math.min(0.46, pSpec.baseDisplaySize * 0.78) * state.scaleMultiplier,
+            sDisp: Math.min(0.46, sSpec.baseDisplaySize * 0.78) * state.scaleMultiplier,
+            note: crossWing
+              ? `Cross-wing preview (normalized fit): ${pSpec.dimensionLabel} vs ${sSpec.dimensionLabel}`
+              : `Uniform fit active: ${pSpec.shortName} (${pSpec.dimensionLabel}) vs ${sSpec.shortName} (${sSpec.dimensionLabel})`,
+          };
+        }
+        const maxReal = Math.max(pSpec.realSizeMeters, sSpec.realSizeMeters);
+        const maxStageH = (pSpec.wing === 'planets' ? 0.5 : 0.58) * state.scaleMultiplier;
+        let pDisp = (pSpec.realSizeMeters / maxReal) * maxStageH;
+        let sDisp = (sSpec.realSizeMeters / maxReal) * maxStageH;
+
+        const pFoot = (pDisp / (primaryExhibit?.coreSizeLocal ?? 1)) * (primaryExhibit?.footprintRadiusLocal ?? 0.5);
+        const sFoot = (sDisp / (secondaryExhibit?.coreSizeLocal ?? 1)) * (secondaryExhibit?.footprintRadiusLocal ?? 0.5);
+        const maxFoot = Math.max(pFoot, sFoot);
+        if (maxFoot > 0.36 * state.scaleMultiplier) {
+          const fit = (0.36 * state.scaleMultiplier) / maxFoot;
+          pDisp *= fit;
+          sDisp *= fit;
+        }
+        const ratioText =
+          pSpec.realSizeMeters >= sSpec.realSizeMeters
+            ? `${pSpec.shortName} is ${(pSpec.realSizeMeters / sSpec.realSizeMeters).toFixed(1)}× larger than ${sSpec.shortName}`
+            : `${sSpec.shortName} is ${(sSpec.realSizeMeters / pSpec.realSizeMeters).toFixed(1)}× larger than ${pSpec.shortName}`;
+
+        let clamped = false;
+        const minVis = 0.022;
+        if (pDisp < minVis) {
+          pDisp = minVis;
+          clamped = true;
+        }
+        if (sDisp < minVis) {
+          sDisp = minVis;
+          clamped = true;
+        }
+        return {
+          pDisp,
+          sDisp,
+          note: clamped
+            ? `True ratio: ${ratioText} (smaller model held at minimum visibility)`
+            : `Exact true scale: ${ratioText}`,
+        };
+      }
+
+      function recomputeLayout(immediate = false) {
+        if (!primaryExhibit) return;
+        const { pDisp, sDisp } = computeDisplaySizes();
+        pTargetScale = pDisp / primaryExhibit.coreSizeLocal;
+        pShadowTarget = Math.max(0.32, primaryExhibit.footprintRadiusLocal * pTargetScale * 2.2);
+
+        if (state.compareMode && secondaryExhibit) {
+          sTargetScale = sDisp / secondaryExhibit.coreSizeLocal;
+          sShadowTarget = Math.max(0.24, secondaryExhibit.footprintRadiusLocal * sTargetScale * 2.2);
+          pTargetX = -0.36;
+          sTargetX = 0.36;
+          p2.pad.visible = true;
+        } else {
+          pTargetX = 0;
+          sTargetX = 0.38;
+          p2.pad.visible = false;
+        }
+
+        const pSpec = EXHIBIT_MAP[state.primaryId];
+        if (pSpec.wing === 'landmarks' && !state.compareMode) {
+          const gx = Math.min(0.72, Math.max(0.28, primaryExhibit.footprintRadiusLocal * pTargetScale + 0.12));
+          heightGauge.visible = true;
+          heightGauge.position.set(gx, 0, 0);
+          heightGauge.scale.set(1, Math.max(0.06, pDisp), 1);
+        } else {
+          heightGauge.visible = false;
+        }
+
+        if (immediate) {
+          pCurScale = pTargetScale;
+          sCurScale = sTargetScale;
+          pCurX = pTargetX;
+          sCurX = sTargetX;
+          applyTransforms(0);
+        }
+      }
+
+      function applyTransforms(elapsed) {
+        const pIsPlanet = EXHIBIT_MAP[state.primaryId].wing === 'planets';
+        p1.pad.position.set(pCurX, 0, 0);
+        primarySlot.position.y = pIsPlanet ? 0.085 + Math.sin(elapsed * 1.1) * 0.012 : 0;
+        primarySlot.scale.setScalar(pCurScale);
+        p1.shadow.scale.setScalar(pShadowTarget);
+
+        if (state.compareMode && secondaryExhibit) {
+          const sIsPlanet = EXHIBIT_MAP[state.secondaryId].wing === 'planets';
+          p2.pad.position.set(sCurX, 0, 0);
+          secondarySlot.position.y = sIsPlanet ? 0.085 + Math.sin(elapsed * 1.1 + 1.4) * 0.012 : 0;
+          secondarySlot.scale.setScalar(sCurScale);
+          p2.shadow.scale.setScalar(sShadowTarget);
+        }
+      }
+
+      // ============================================================
+      // 9. UI Binding
+      // ============================================================
+      const el = {
+        title: document.getElementById('exhibitTitle'),
+        subtitle: document.getElementById('exhibitSubtitle'),
+        realSize: document.getElementById('exhibitRealSize'),
+        scaleBadge: document.getElementById('exhibitScaleBadge'),
+        statDim: document.getElementById('statDim'),
+        statRatio: document.getElementById('statRatio'),
+        statSecondary: document.getElementById('statSecondary'),
+        statEra: document.getElementById('statEra'),
+        statMaterial: document.getElementById('statMaterial'),
+        statDesc: document.getElementById('statDesc'),
+        infoBtn: document.getElementById('infoBtn'),
+        infoDrawer: document.getElementById('infoDrawer'),
+        soundBtn: document.getElementById('soundBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+        xrBtn: document.getElementById('xrBtn'),
+        dockWrap: document.getElementById('dockWrap'),
+        dockToggle: document.getElementById('dockToggle'),
+        compareBanner: document.getElementById('compareBanner'),
+        wingLandmarks: document.getElementById('wingLandmarks'),
+        wingPlanets: document.getElementById('wingPlanets'),
+        exhibitButtons: document.getElementById('exhibitButtons'),
+        scaleSlider: document.getElementById('scaleSlider'),
+        scaleValue: document.getElementById('scaleValue'),
+        compareBtn: document.getElementById('compareBtn'),
+        compareSelect: document.getElementById('compareSelect'),
+        trueScaleBtn: document.getElementById('trueScaleBtn'),
+        spinBtn: document.getElementById('spinBtn'),
+        blueprintBtn: document.getElementById('blueprintBtn'),
+        detailsBtn: document.getElementById('detailsBtn'),
+        lightGallery: document.getElementById('lightGallery'),
+        lightDramatic: document.getElementById('lightDramatic'),
+        lightOrbit: document.getElementById('lightOrbit'),
+      };
+
+      // Populate comparison dropdown once
+      EXHIBITS.forEach((ex) => {
+        const opt = document.createElement('option');
+        opt.value = ex.id;
+        opt.textContent = `${ex.shortName} (${ex.wing === 'landmarks' ? 'Arch.' : 'Planet'})`;
+        el.compareSelect.appendChild(opt);
+      });
+
+      function renderExhibitButtons() {
+        el.exhibitButtons.innerHTML = '';
+        getExhibitsByWing(state.wing).forEach((spec, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip-btn' + (spec.id === state.primaryId ? ' active' : '');
+          btn.textContent = spec.shortName;
+          btn.title = `${spec.name} (${idx + 1})`;
+          btn.addEventListener('click', () => {
+            selectPrimary(spec.id);
+          });
+          el.exhibitButtons.appendChild(btn);
+        });
+      }
+
+      function syncUI() {
+        const pSpec = EXHIBIT_MAP[state.primaryId];
+        const { pDisp, note } = computeDisplaySizes();
+        const ratio = formatScaleRatio(pSpec.realSizeMeters, pDisp);
+
+        el.title.textContent = pSpec.name;
+        el.subtitle.textContent = pSpec.subtitle;
+        el.realSize.textContent = pSpec.dimensionLabel;
+        el.scaleBadge.textContent = ratio;
+
+        el.statDim.textContent = pSpec.dimensionLabel;
+        el.statRatio.textContent = ratio;
+        el.statSecondary.textContent = pSpec.secondaryDimension;
+        el.statEra.textContent = pSpec.eraLabel;
+        el.statMaterial.textContent = pSpec.materialLabel;
+        el.statDesc.textContent = pSpec.description;
+
+        el.wingLandmarks.classList.toggle('active', state.wing === 'landmarks');
+        el.wingPlanets.classList.toggle('active', state.wing === 'planets');
+        renderExhibitButtons();
+
+        el.scaleSlider.value = String(state.scaleMultiplier);
+        el.scaleValue.textContent = `${state.scaleMultiplier.toFixed(2)}×`;
+
+        el.compareBtn.classList.toggle('active', state.compareMode);
+        el.compareSelect.classList.toggle('hidden', !state.compareMode);
+        el.trueScaleBtn.classList.toggle('hidden', !state.compareMode);
+        el.trueScaleBtn.classList.toggle('active', state.trueScale);
+        el.compareSelect.value = state.secondaryId;
+
+        el.compareBanner.classList.toggle('hidden', !state.compareMode);
+        if (state.compareMode) el.compareBanner.textContent = note;
+
+        el.spinBtn.classList.toggle('active', state.autoRotate);
+        el.blueprintBtn.classList.toggle('active', state.blueprintMode);
+        el.detailsBtn.classList.toggle('active', state.showDetails);
+        el.detailsBtn.textContent =
+          pSpec.wing === 'landmarks' ? '1.75m Figure' : 'Rings / Clouds';
+
+        el.lightGallery.classList.toggle('active', state.lighting === 'gallery');
+        el.lightDramatic.classList.toggle('active', state.lighting === 'dramatic');
+        el.lightOrbit.classList.toggle('active', state.lighting === 'orbit');
+      }
+
+      function selectWing(wing) {
+        if (state.wing === wing) return;
+        state.wing = wing;
+        const list = getExhibitsByWing(wing);
+        state.primaryId = list[0].id;
+        state.secondaryId = list[1].id;
+        loadPrimary(state.primaryId);
+        if (state.compareMode) loadSecondary(state.secondaryId);
+        recomputeLayout();
+        syncUI();
+        playGalleryChime(wing === 'planets' ? 659.25 : 440);
+      }
+
+      function selectPrimary(id) {
+        if (state.primaryId === id) return;
+        const spec = EXHIBIT_MAP[id];
+        state.wing = spec.wing;
+        state.primaryId = id;
+        if (state.compareMode && state.secondaryId === id) {
+          const alt = getExhibitsByWing(state.wing).find((e) => e.id !== id);
+          if (alt) {
+            state.secondaryId = alt.id;
+            loadSecondary(state.secondaryId);
+          }
+        }
+        loadPrimary(id);
+        recomputeLayout();
+        syncUI();
+        playGalleryChime(523.25);
+      }
+
+      function resetView() {
+        state.scaleMultiplier = 1.0;
+        camera.position.set(0.0, 0.56, 1.55);
+        controls.target.set(0, 0.28, 0);
+        controls.update();
+        primarySlot.rotation.set(0, 0, 0);
+        secondarySlot.rotation.set(0, 0, 0);
+        recomputeLayout();
+        syncUI();
+        playGalleryChime(392.0);
+      }
+
+      el.wingLandmarks.addEventListener('click', () => selectWing('landmarks'));
+      el.wingPlanets.addEventListener('click', () => selectWing('planets'));
+
+      el.scaleSlider.addEventListener('input', (e) => {
+        state.scaleMultiplier = parseFloat(e.target.value);
+        recomputeLayout();
+        syncUI();
+      });
+
+      el.compareBtn.addEventListener('click', () => {
+        state.compareMode = !state.compareMode;
+        if (state.compareMode && state.secondaryId === state.primaryId) {
+          const alt = getExhibitsByWing(state.wing).find((e) => e.id !== state.primaryId);
+          if (alt) state.secondaryId = alt.id;
+        }
+        loadSecondary(state.secondaryId);
+        recomputeLayout();
+        syncUI();
+        playGalleryChime(state.compareMode ? 587.33 : 440);
+      });
+
+      el.compareSelect.addEventListener('change', (e) => {
+        state.secondaryId = e.target.value;
+        loadSecondary(state.secondaryId);
+        recomputeLayout();
+        syncUI();
+      });
+
+      el.trueScaleBtn.addEventListener('click', () => {
+        state.trueScale = !state.trueScale;
+        recomputeLayout();
+        syncUI();
+      });
+
+      el.spinBtn.addEventListener('click', () => {
+        state.autoRotate = !state.autoRotate;
+        syncUI();
+      });
+
+      el.blueprintBtn.addEventListener('click', () => {
+        state.blueprintMode = !state.blueprintMode;
+        applyBlueprint(primaryExhibit);
+        applyBlueprint(secondaryExhibit);
+        syncUI();
+      });
+
+      el.detailsBtn.addEventListener('click', () => {
+        state.showDetails = !state.showDetails;
+        updateDetailLayers();
+        syncUI();
+      });
+
+      el.lightGallery.addEventListener('click', () => {
+        state.lighting = 'gallery';
+        applyLighting('gallery');
+        syncUI();
+      });
+      el.lightDramatic.addEventListener('click', () => {
+        state.lighting = 'dramatic';
+        applyLighting('dramatic');
+        syncUI();
+      });
+      el.lightOrbit.addEventListener('click', () => {
+        state.lighting = 'orbit';
+        applyLighting('orbit');
+        syncUI();
+      });
+
+      el.resetBtn.addEventListener('click', resetView);
+
+      el.soundBtn.addEventListener('click', () => {
+        audioEnabled = !audioEnabled;
+        el.soundBtn.textContent = audioEnabled ? 'Audio On' : 'Muted';
+        el.soundBtn.setAttribute('aria-pressed', String(audioEnabled));
+        if (audioEnabled) playGalleryChime(523.25);
+      });
+
+      el.infoBtn.addEventListener('click', () => {
+        const open = el.infoDrawer.classList.toggle('hidden');
+        el.infoBtn.classList.toggle('active', !open);
+        el.infoBtn.setAttribute('aria-expanded', String(!open));
+      });
+
+      el.dockToggle.addEventListener('click', () => {
+        const collapsed = el.dockWrap.classList.toggle('collapsed');
+        el.dockToggle.textContent = collapsed ? '▴ Show Controls' : '▾ Hide Controls';
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+        if (e.key >= '1' && e.key <= '5') {
+          const list = getExhibitsByWing(state.wing);
+          const spec = list[parseInt(e.key, 10) - 1];
+          if (spec) selectPrimary(spec.id);
+        } else if (e.key === 'c' || e.key === 'C') {
+          el.compareBtn.click();
+        } else if (e.key === 'b' || e.key === 'B') {
+          el.blueprintBtn.click();
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          el.spinBtn.click();
+        } else if (e.key === 'r' || e.key === 'R') {
+          resetView();
+        } else if (e.key === 'h' || e.key === 'H') {
+          el.dockToggle.click();
+        }
+      });
+
+      // Optional native WebXR AR/VR launch button on supported headsets
+      let activeXRSession = null;
+      if (navigator.xr && typeof navigator.xr.isSessionSupported === 'function') {
+        (async () => {
+          try {
+            const arOk = await navigator.xr.isSessionSupported('immersive-ar');
+            const vrOk = !arOk && (await navigator.xr.isSessionSupported('immersive-vr'));
+            if (!arOk && !vrOk) return;
+            const mode = arOk ? 'immersive-ar' : 'immersive-vr';
+            el.xrBtn.classList.remove('hidden');
+            el.xrBtn.textContent = arOk ? 'Enter AR' : 'Enter VR';
+
+            el.xrBtn.addEventListener('click', async () => {
+              if (activeXRSession) {
+                await activeXRSession.end();
+                return;
+              }
+              const session = await navigator.xr.requestSession(mode, {
+                optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
+              });
+              activeXRSession = session;
+              if (mode === 'immersive-ar') {
+                renderer.setClearAlpha(0);
+                scene.background = null;
+                galleryFloor.visible = false;
+              }
+              stageRoot.position.set(0, 0.9, -1.35);
+              await renderer.xr.setSession(session);
+              el.xrBtn.textContent = 'Exit XR';
+
+              session.addEventListener('end', () => {
+                activeXRSession = null;
+                stageRoot.position.set(0, 0, 0);
+                renderer.setClearAlpha(1);
+                applyLighting(state.lighting);
+                el.xrBtn.textContent = mode === 'immersive-ar' ? 'Enter AR' : 'Enter VR';
+              });
+            });
+          } catch {
+            // Headset XR not available
+          }
+        })();
+      }
+
+      // ============================================================
+      // 10. Resize & Animation Loop (Software-WebGL Paced)
+      // ============================================================
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // Boot
+      loadPrimary(state.primaryId);
+      applyLighting(state.lighting);
+      recomputeLayout(true);
+      syncUI();
+
+      let lastTime = performance.now();
+      let elapsed = 0;
+
+      function stepScene(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        elapsed += dt;
+
+        pCurScale = THREE.MathUtils.damp(pCurScale, pTargetScale, 9, dt);
+        sCurScale = THREE.MathUtils.damp(sCurScale, sTargetScale, 9, dt);
+        pCurX = THREE.MathUtils.damp(pCurX, pTargetX, 8, dt);
+        sCurX = THREE.MathUtils.damp(sCurX, sTargetX, 8, dt);
+
+        if (state.autoRotate) {
+          primarySlot.rotation.y += dt * EXHIBIT_MAP[state.primaryId].spinRate;
+          if (state.compareMode) {
+            secondarySlot.rotation.y += dt * EXHIBIT_MAP[state.secondaryId].spinRate;
+          }
+        }
+
+        primaryExhibit?.update?.(dt);
+        if (state.compareMode) secondaryExhibit?.update?.(dt);
+        if (starfield.visible) starfield.rotation.y += dt * 0.015;
+
+        applyTransforms(elapsed);
+        if (!activeXRSession) controls.update();
+        renderer.render(scene, camera);
+      }
+
+      let rafId = 0;
+      if (isSoftwareGl) {
+        function afterDraw(cb) {
+          const gl = renderer.getContext();
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            const st = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+            if (st === gl.UNSIGNALED) {
+              rafId = window.setTimeout(poll, 5);
+            } else {
+              gl.deleteSync(sync);
+              rafId = window.setTimeout(cb, 80);
+            }
+          };
+          rafId = window.setTimeout(poll, 5);
+        }
+        function tickSw() {
+          stepScene(performance.now());
+          afterDraw(tickSw);
+        }
+        tickSw();
+      } else {
+        renderer.setAnimationLoop((now) => stepScene(now));
+      }
+
+      window.addEventListener('beforeunload', () => {
+        if (rafId) clearTimeout(rafId);
+        renderer.setAnimationLoop(null);
+        primaryExhibit?.dispose();
+        secondaryExhibit?.dispose();
+        envTarget.dispose();
+        renderer.dispose();
+      });
+    </script>
   </body>
 </html>
